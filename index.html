@@ -563,6 +563,7 @@ tr:hover td{background:var(--s2)}tr:last-child td{border:none}
           <button class="btn btn-g" onclick="printPV()">&#128424; Imprimir</button>
           <button class="btn btn-g" onclick="openPVRegistrar()">&#10003; Registrar troca</button>
           <button class="btn btn-g" onclick="openPVPlano()">&#9881; Plano de manutencao</button>
+          <button class="btn btn-g" onclick="openPVBase()">&#9201; Lancar base inicial</button>
           <button class="btn btn-g" onclick="pvAtualizarKM()">&#8635; KM do abastecimento</button>
           <button class="btn btn-p" onclick="openPVGobrax()">&#128667; KM do Gobrax</button>
         </div>
@@ -2496,9 +2497,24 @@ function renderPV(){
   });
 
   if(!vis.length){
+    // VERSAO 93: se NADA tem registro, o controle nunca vai avisar. Em vez de dizer
+    // "nada pendente" (que engana), explica que falta lancar a base inicial.
+    var naoIniciado = (resumo.semreg > 0 && (resumo.vencido + resumo.proximo + resumo.ok) === 0);
+    if(naoIniciado){
+      host.innerHTML = '<div class="card" style="text-align:center;padding:30px 18px">'
+        +'<div style="font-size:15px;color:#fbbf24;font-weight:700;margin-bottom:8px">&#9201; O controle ainda nao foi iniciado</div>'
+        +'<div style="color:var(--m2);font-size:12.5px;line-height:1.7;max-width:520px;margin:0 auto 14px">'
+        +'Existem <b style="color:var(--txt)">'+resumo.semreg+'</b> combinacao(oes) de placa e item sem registro de ultima troca. '
+        +'Enquanto o sistema nao souber quando cada item foi trocado, ele nao tem como avisar nada.</div>'
+        +'<button class="btn btn-p" onclick="openPVBase()">&#9201; Lancar base inicial</button></div>';
+      return;
+    }
     host.innerHTML = '<div class="card" style="text-align:center;padding:30px 16px">'
       +'<div style="font-size:15px;color:var(--grn);font-weight:700;margin-bottom:6px">&#10003; Nada pendente neste filtro</div>'
-      +'<div style="color:var(--m2);font-size:12.5px">'+linhas.length+' combinacao(oes) de placa e item no plano.</div></div>';
+      +'<div style="color:var(--m2);font-size:12.5px">'+linhas.length+' combinacao(oes) de placa e item no plano.'
+      + (resumo.semreg?('<br>'+resumo.semreg+' item(ns) ainda sem registro de ultima troca &middot; '
+        +'<a href="javascript:openPVBase()" style="color:#60a5fa">lancar base inicial</a>'):'')
+      +'</div></div>';
     return;
   }
 
@@ -2630,6 +2646,116 @@ function salvarPVRegistro(){
   } catch(e){
     showToast("Nao consegui registrar: "+String(e.message||e), true);
   }
+}
+
+// ---------- BASE INICIAL (VERSAO 93) ----------
+// Sem registro de ultima troca o sistema nao consegue calcular nada: todo item fica
+// "sem registro" e a tela de alertas vive vazia. Isto lanca a base de uma vez so,
+// sem nunca mexer em item que ja tenha registro.
+function pvBaseLinhas(itemId){
+  var fora = [];
+  try {
+    pvCalcular().forEach(function(L){
+      if(!L || L.status!=="semreg") return;
+      if(itemId && L.itemId!==itemId) return;
+      fora.push(L);
+    });
+  } catch(e){ throw e; }
+  return fora;
+}
+function openPVBase(){
+  var itens = pvAtivos();
+  if(!itens.length){ showToast("Cadastre um item no plano primeiro",true); return; }
+  var pend;
+  try { pend = pvBaseLinhas(""); }
+  catch(e){ showToast("Nao consegui ler os alertas: "+String(e.message||e), true); return; }
+  if(!pend.length){
+    openModal("Lancar base inicial",
+      '<div style="font-size:13px;color:var(--m2);line-height:1.7">'
+      +'Todos os itens do plano ja tem registro de ultima troca. Nao ha nada para lancar aqui.</div>'
+      +'<div style="display:flex;justify-content:flex-end;margin-top:14px">'
+      +'<button class="btn btn-p" onclick="closeModal()">Fechar</button></div>', true);
+    return;
+  }
+  var semKm = 0;
+  pend.forEach(function(L){ if(pvNum(L.intervaloKm)>0 && pvNum(L.kmAtual)<=0) semKm++; });
+  openModal("Lancar base inicial",
+    '<div style="font-size:12.5px;color:var(--m2);line-height:1.7;margin-bottom:12px">'
+    +'O controle so comeca a avisar depois que o sistema sabe <b>quando cada item foi trocado</b>. '
+    +'Hoje existem <b style="color:var(--txt)">'+pend.length+'</b> combinacao(oes) de placa e item sem nenhum registro. '
+    +'Isto lanca a ultima troca de todas elas de uma vez, usando o KM atual de cada placa. '
+    +'<b>Nada que ja tenha registro e alterado.</b></div>'
+    +'<div class="form-row" style="margin-bottom:12px">'
+    +'<div class="form-group"><label class="form-label">Item do plano</label>'
+    +'<select id="pvb-item" class="form-select" onchange="pvBaseAtualiza()">'
+    +'<option value="">Todos os itens ('+pend.length+')</option>'
+    + itens.map(function(i){
+        var q = pend.filter(function(L){ return L.itemId===i.id; }).length;
+        return '<option value="'+esc(i.id)+'">'+esc(i.nome)+' ('+q+')</option>';
+      }).join("")+'</select></div>'
+    +'<div class="form-group"><label class="form-label">A troca foi feita ha quantos KM?</label>'
+    +'<input id="pvb-desc" type="number" class="form-input" value="0" min="0" onchange="pvBaseAtualiza()" oninput="pvBaseAtualiza()">'
+    +'<div style="font-size:11px;color:var(--mu);margin-top:3px">0 = considerar que foi trocado agora. '
+    +'Se a oficina trocou ha mais tempo, informe quantos KM atras.</div></div></div>'
+    +'<div class="form-group" style="margin-bottom:12px"><label class="form-label">Data a registrar</label>'
+    +'<input id="pvb-data" type="date" class="form-input" value="'+pvHoje()+'"></div>'
+    +'<div id="pvb-res" style="background:rgba(77,150,255,.08);border:1px solid rgba(77,150,255,.25);'
+    +'border-radius:8px;padding:10px 12px;font-size:12px;color:var(--m2);line-height:1.6;margin-bottom:14px"></div>'
+    + (semKm ? ('<div style="background:rgba(245,158,11,.10);border:1px solid rgba(245,158,11,.3);border-radius:8px;'
+      +'padding:10px 12px;font-size:12px;color:var(--m2);line-height:1.6;margin-bottom:14px">'
+      +'<b>'+semKm+'</b> item(ns) sao controlados por KM mas a placa nao tem nenhuma leitura de odometro. '
+      +'Esses vao ser pulados. Use "KM do abastecimento" ou "KM do Gobrax" antes, para nao ficarem de fora.</div>') : '')
+    +'<div style="display:flex;justify-content:flex-end;gap:10px">'
+    +'<button class="btn btn-g" onclick="closeModal()">Cancelar</button>'
+    +'<button class="btn btn-p" onclick="aplicarPVBase()">Lancar base</button></div>', true);
+  pvBaseAtualiza();
+}
+function pvBaseAtualiza(){
+  var box = ge("pvb-res"); if(!box) return;
+  try {
+    var it = gv("pvb-item")||"";
+    var desc = Math.max(0, pvNum(gv("pvb-desc")));
+    var pend = pvBaseLinhas(it);
+    var vai = 0, pula = 0;
+    pend.forEach(function(L){
+      if(pvNum(L.intervaloKm)>0 && pvNum(L.kmAtual)<=0) pula++; else vai++;
+    });
+    box.innerHTML = 'Vai lancar <b style="color:var(--txt)">'+vai+'</b> registro(s)'
+      + (pula?(' e pular <b style="color:var(--txt)">'+pula+'</b> por falta de KM'):'')
+      + (desc?('<br>KM registrado = KM atual da placa menos '+pvMil(desc)+' km'):'<br>KM registrado = KM atual de cada placa');
+  } catch(e){
+    box.innerHTML = '<span style="color:var(--red)">Nao consegui calcular: '+esc(String(e.message||e))+'</span>';
+  }
+}
+function aplicarPVBase(){
+  var it, desc, data, pend;
+  try {
+    it = gv("pvb-item")||"";
+    desc = Math.max(0, pvNum(gv("pvb-desc")));
+    data = (gv("pvb-data")||"").slice(0,10) || pvHoje();
+    pend = pvBaseLinhas(it);
+  } catch(e){ showToast("Nao consegui ler os dados da tela: "+String(e.message||e), true); return; }
+  if(!pend.length){ showToast("Nao ha nada para lancar",true); return; }
+  var vai = pend.filter(function(L){ return !(pvNum(L.intervaloKm)>0 && pvNum(L.kmAtual)<=0); }).length;
+  if(!vai){ showToast("Nenhum item pode ser lancado: as placas estao sem leitura de KM",true); return; }
+  if(!confirm("Lancar a base inicial de "+vai+" item(ns)?\n\nIsto registra a ultima troca e a partir dai o sistema passa a avisar.\nNada que ja tenha registro e alterado."
+      +(desc?("\n\nKM considerado: KM atual menos "+pvMil(desc)+" km"):""))) return;
+  var feitos = 0, pulados = 0, erros = 0;
+  pend.forEach(function(L){
+    try {
+      var km = pvNum(L.kmAtual);
+      if(pvNum(L.intervaloKm)>0 && km<=0){ pulados++; return; }
+      km = Math.max(0, km - desc);
+      pvRegistrarExec(L.placa, L.itemId, data, km, "base inicial", "");
+      feitos++;
+    } catch(e){ erros++; }
+  });
+  try { salvarPV(); } catch(e){ showToast("Lancei mas nao consegui gravar: "+String(e.message||e), true); return; }
+  try { closeModal(); renderPV(); } catch(e){}
+  var msg = feitos+" registro(s) lancado(s)";
+  if(pulados) msg += ", "+pulados+" pulado(s) por falta de KM";
+  if(erros)   msg += ", "+erros+" com erro";
+  showToast(msg+". Sincronize para o Joao e o Anderson receberem.", erros>0);
 }
 
 // ---------- gerar OS a partir do alerta ----------
@@ -4690,6 +4816,9 @@ function mergeOSById(local, remote) {
   });
   return Object.keys(map).map(function(k){return map[k];});
 }
+// ATENCAO: esta funcao NAO pode ser removida. Ela parece sem uso porque ninguem a
+// chama diretamente, mas mais abaixo existe "var _up2 = unpackData;" que guarda esta
+// versao e a estende. Apagar daqui quebra o carregamento inteiro do sistema.
 function unpackData(obj) {
   if (!obj) return;
   if (obj.suppliers && obj.suppliers.length > 0) suppliers = obj.suppliers;
@@ -4697,6 +4826,12 @@ function unpackData(obj) {
   if (obj.manut    && obj.manut.length    > 0) manut    = obj.manut;
   if (obj.adminExp && obj.adminExp.length > 0) adminExp = obj.adminExp;
   if (obj.quotes)   quotes    = obj.quotes;
+  // VERSAO 93: plano de preventiva e historico de trocas tambem entram, senao
+  // qualquer restauracao por aqui zerava o controle de manutencao.
+  try {
+    if (obj.planoManut && obj.planoManut.length) planoManut = mergeById(planoManut, obj.planoManut);
+    if (obj.execManut) execManut = mergeById(execManut, obj.execManut);
+  } catch(e){}
   saveLocalOnly();
 }
 // saveLocalOnly moved above
@@ -8538,7 +8673,17 @@ function fazerLogout() {
 
 // -- PERMISSOES --
 function getModulosPermitidos(user) {
-  var _libera = function(lista){ if(lista.indexOf("mk")<0) lista.push("mk"); return lista; };
+  // VERSAO 93 - CORRECAO: antes isso liberava "Manutencao Frota" para TODO usuario
+  // personalizado, inclusive Mauricio (so despesas) e Alan (vendas). Agora so para quem
+  // trabalha na oficina. Para liberar outra pessoa, basta por o login na lista abaixo.
+  var MK_LIBERADOS = ["joao","anderson"];
+  var _libera = function(lista){
+    try {
+      var _lg = String((user && user.username) || "").toLowerCase();
+      if (MK_LIBERADOS.indexOf(_lg) >= 0 && lista.indexOf("mk") < 0) lista.push("mk");
+    } catch(e){}
+    return lista;
+  };
   if (!user) return [];
   if (user.role === 'admin' || (user.modules && user.modules.indexOf('all') >= 0)) {
     return ALL_MODULES.map(function(m){ return m.k; });
@@ -8934,7 +9079,7 @@ function validarPlacaNOS() {
       <input id="login-pass" type="password" style="width:100%;background:#0f2137;border:1px solid #1e3a5f;border-radius:8px;padding:11px 14px;color:#e2e8f0;font-size:14px;box-sizing:border-box;outline:none" placeholder="Digite sua senha" onkeydown="if(event.key==='Enter')fazerLogin()">
     </div>
     <button onclick="fazerLogin()" style="width:100%;background:#f97316;border:none;border-radius:8px;padding:13px;color:#fff;font-size:15px;font-weight:700;cursor:pointer">Entrar</button>
-    <div style="text-align:center;margin-top:16px;font-size:14px;color:#22c55e;font-weight:700">TRANSCCEMA Transportes &bull; VERSAO 92 - PREVENTIVA LIBERADA PARA JOAO E ANDERSON (INDEXEDDB)</div>
+    <div style="text-align:center;margin-top:16px;font-size:14px;color:#22c55e;font-weight:700">TRANSCCEMA Transportes &bull; VERSAO 93 - BASE INICIAL DA PREVENTIVA + PERMISSAO DA OFICINA</div>
   </div>
 </div>
 
