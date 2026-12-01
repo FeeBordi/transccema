@@ -202,7 +202,7 @@ function pontosVia(o,d,cam){
 /* pontos de passagem salvos no banco: só aceita lista válida */
 function viaOk(v){
   if(!Array.isArray(v)) return null;
-  const l=v.slice(0,25).map(p=>({nome:tOk(p&&p.nome,60)||"Ponto ajustado",la:+(p&&p.la),lo:+(p&&p.lo)})).filter(p=>Number.isFinite(p.la)&&Number.isFinite(p.lo)&&Math.abs(p.la)<=90&&Math.abs(p.lo)<=180);
+  const l=v.slice(0,25).map(p=>({nome:tOk(p&&p.nome,60)||"Ponto ajustado",la:+(p&&p.la),lo:+(p&&p.lo),ajustado:!!(p&&p.ajustado)})).filter(p=>Number.isFinite(p.la)&&Number.isFinite(p.lo)&&Math.abs(p.la)<=90&&Math.abs(p.lo)<=180);
   return l.length?l:null;
 }
 /* caminho que vale agora: o ajustado no mapa, o salvo na rota cadastrada ou o padrão */
@@ -402,7 +402,8 @@ const mapa={
     if(!soMapa) $("kmHint").textContent="Calculando a rota no TomTom…";
     $("mapaVia").textContent="Calculando o caminho…"; $("mapaBox").hidden=false;
     try{
-      const locs=[[ptO.lo,ptO.la],...via.map(c=>[c.lo,c.la]),[ptD.lo,ptD.la]];
+      /* pontos fixos (postos, rodovias): raio de 500 m; pontos ajustados à mão: raio de 2 km, para não fazer laço */
+      const locs=[[ptO.lo,ptO.la],...via.map(c=>[c.lo,c.la,c.ajustado?2000:500]),[ptD.lo,ptD.la]];
       const p=await mapa.chamar("tomtom-routing",{locations:locs});
       if(meu!==mapa.seqRota) return;
       const f=Array.isArray(p.features)?p.features[0]:null,sm=f&&f.properties&&f.properties.summary;
@@ -438,7 +439,7 @@ const mapa={
     const pts=[A,...via,B],dist=(p,q)=>Math.hypot(p.la-q.la,(p.lo-q.lo)*Math.cos(p.la*Math.PI/180));
     let melhor=0,custo=Infinity;
     for(let i=0;i<pts.length-1;i++){ const c=dist(pts[i],{la,lo})+dist({la,lo},pts[i+1])-dist(pts[i],pts[i+1]); if(c<custo){custo=c;melhor=i;} }
-    via.splice(melhor,0,{nome:"Ponto ajustado",la:+la.toFixed(5),lo:+lo.toFixed(5)});
+    via.splice(melhor,0,{nome:"Ponto ajustado",la:+la.toFixed(5),lo:+lo.toFixed(5),ajustado:true});
     mapa.ajustar(via);
   },
   botoes(){ $("mapaDesfazer").disabled=!S.viaHist.length; $("mapaPadrao").disabled=!S.via; },
@@ -465,12 +466,12 @@ const mapa={
       lf=L.map($("mapaRota"),{scrollWheelZoom:true,attributionControl:true,doubleClickZoom:false}); mapa.lf=lf;
       L.tileLayer(tomtom.urlMapa(),{maxZoom:18,attribution:"© TomTom"}).addTo(lf);
       mapa.camada=L.layerGroup().addTo(lf);
-      lf.on("click",e=>mapa.incluir(e.latlng.lat,e.latlng.lng));
     }
     mapa.camada.clearLayers();
     const linha=pontos.length>1?pontos:[[ptO.la,ptO.lo],[ptD.la,ptD.lo]];
     const pl=L.polyline(linha,{color:"#1f3a8a",weight:6,opacity:.85}).addTo(mapa.camada);
-    pl.bindTooltip("Clique para a rota passar por aqui",{sticky:true});
+    pl.bindTooltip("Clique na linha para criar um ponto e arraste-o até a estrada certa",{sticky:true});
+    pl.on("click",e=>{ L.DomEvent.stopPropagation(e); mapa.incluir(e.latlng.lat,e.latlng.lng); });
     const bola=(lat,lon,cor,txt)=>L.circleMarker([lat,lon],{radius:8,color:"#fff",weight:2,fillColor:cor,fillOpacity:1}).addTo(mapa.camada).bindTooltip(esc(txt));
     bola(ptO.la,ptO.lo,"#16a34a","Coleta: "+nomeO);
     bola(ptD.la,ptD.lo,"#dc2626","Entrega: "+nomeD);
@@ -478,7 +479,7 @@ const mapa={
       const ic=L.divIcon({className:"pto-via",html:`<span>${i+1}</span>`,iconSize:[24,24],iconAnchor:[12,12]});
       const mk=L.marker([c.la,c.lo],{icon:ic,draggable:true,autoPan:true}).addTo(mapa.camada);
       mk.bindTooltip(esc(c.nome)+"<br><small>Arraste para mudar · clique para tirar</small>");
-      mk.on("dragend",()=>{ const p=mk.getLatLng(); const nv=via.map(x=>({...x})); nv[i]={nome:"Ponto ajustado",la:+p.lat.toFixed(5),lo:+p.lng.toFixed(5)}; mapa.ajustar(nv); });
+      mk.on("dragend",()=>{ const p=mk.getLatLng(); const nv=via.map(x=>({...x})); nv[i]={nome:c.ajustado?c.nome:c.nome+" (movido)",la:+p.lat.toFixed(5),lo:+p.lng.toFixed(5),ajustado:true}; mapa.ajustar(nv); });
       mk.on("click",ev=>{ L.DomEvent.stopPropagation(ev); const nv=via.map(x=>({...x})); nv.splice(i,1); mapa.ajustar(nv); });
     });
     if(!manterZoom) lf.fitBounds(pl.getBounds(),{padding:[20,20]});

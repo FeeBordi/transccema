@@ -65,7 +65,10 @@ async function buscar(input) {
    Devolve {features:[{properties:{summary:{lengthInMeters,travelTimeInSeconds}}, geometry:{pontos:[[lat,lon],...]}}]} */
 async function rota(input) {
   if (!Array.isArray(input.locations) || input.locations.length < 2 || input.locations.length > 50) throw { code: "entrada", message: "pontos da rota inválidos" };
-  const pts = input.locations.map(([lon, lat]) => `${lat},${lon}`).join(":");
+  /* ponto de passagem com raio vira "círculo": a rota passa por perto, sem dar volta para tocar o ponto exato */
+  const ult = input.locations.length - 1;
+  const pts = input.locations.map(([lon, lat, raio], i) =>
+    (i > 0 && i < ult && raio > 0) ? `circle(${lat},${lon},${Math.round(raio)})` : `${lat},${lon}`).join(":");
   const p = new URLSearchParams({
     key: TOMTOM_KEY, travelMode: "truck", routeType: "fastest", traffic: "false",
     vehicleCommercial: "true", vehicleNumberOfAxles: String(VEICULO.eixos),
