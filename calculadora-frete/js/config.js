@@ -15,7 +15,7 @@ export const FIREBASE_CONFIG = {
 
 /* 2) TomTom: developer.tomtom.com → Dashboard → Keys.
       No painel do TomTom, restrinja a chave ao domínio feebordi.github.io. */
-export const TOMTOM_KEY = "COLE_AQUI";
+export const TOMTOM_KEY = "dgAazZlncIW8g8arZ9wZyVOCfki3wPRY";
 
 /* 3) Caminhão usado no cálculo de rota do TomTom (rota de caminhão, não de carro). */
 export const VEICULO = { eixos: 5, pesoKg: 45000, alturaM: 4.4, larguraM: 2.6, comprimentoM: 18.6 };
