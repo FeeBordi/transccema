@@ -17,16 +17,16 @@ const PADRAO = {
     {id:"rt5",origem:"Camaçari/BA",destino:"Recife/PE",km:800,pedagio:38.5,obs:""},
     {id:"rt6",origem:"Simões Filho/BA",destino:"Paulista/PE",km:830,pedagio:0,obs:""},
     {id:"rt7",origem:"Sumaré/SP",destino:"Feira de Santana/BA",km:1990,pedagio:0,obs:"Pedágio a conferir"},
-    {id:"rt8",origem:"Extrema/MG",destino:"Feira de Santana/BA",km:1850,pedagio:399.5,obs:"Bauducco: Fernão Dias + BR-381 + BR-116. QualP 01/12/2026"},
+    {id:"rt8",origem:"Extrema/MG",destino:"Feira de Santana/BA",km:1850,pedagio:466.5,obs:"Bauducco: Fernão Dias + BR-381 + BR-116. QualP 01/12/2026"},
     {id:"rt10",origem:"São Paulo/SP",destino:"Simões Filho/BA",km:1969,pedagio:662.5,obs:"Rota principal Dutra + Rio-Bahia. QualP 01/12/2026"},
-    {id:"rt11",origem:"Extrema/MG",destino:"Simões Filho/BA",km:1814,pedagio:399.5,obs:"Bauducco. QualP 01/12/2026"},
+    {id:"rt11",origem:"Extrema/MG",destino:"Simões Filho/BA",km:1814,pedagio:466.5,obs:"Bauducco. QualP 01/12/2026"},
     {id:"rt9",origem:"Jacareí/SP",destino:"Guarulhos/SP",km:60,pedagio:46,obs:"Pedágio a conferir"}
   ],
   tabelaFrete:[
     {id:"r1",rota:"Camaçari → Santo André",km:1960,frete:15160.57,pedagio:700.9},
     {id:"r2",rota:"Camaçari → Duque de Caxias",km:1650,frete:12623.46,pedagio:450},
     {id:"r3",rota:"Sumaré → Feira de Santana",km:1990,frete:18404,pedagio:0},
-    {id:"r4",rota:"Extrema → Feira de Santana",km:1850,frete:15542.26,pedagio:399.5},
+    {id:"r4",rota:"Extrema → Feira de Santana",km:1850,frete:15542.26,pedagio:466.5},
     {id:"r5",rota:"Camaçari → Jaboatão",km:820,frete:7325.05,pedagio:38.5},
     {id:"r6",rota:"Simões Filho → Paulista",km:830,frete:7645.1,pedagio:0},
     {id:"r7",rota:"Camaçari → Recife",km:800,frete:7011,pedagio:38.5},
@@ -132,7 +132,7 @@ const munPronto=fetch("data/municipios.json").then(r=>{if(!r.ok)throw new Error(
 const cidade=txt=>MUN.get(chave(txt))||null;
 /* praças de pedágio: federais (ANTT) + estaduais cadastradas por nós; tarifas de carro já conferidas */
 let PRACAS=[],TARIFA_BASE={},PRACAS_INFO="";
-const pracasPronto=fetch("data/pracas.json").then(r=>{if(!r.ok)throw new Error("HTTP "+r.status);return r.json();}).then(j=>{
+const pracasPronto=fetch("data/pracas.json",{cache:"no-cache"}).then(r=>{if(!r.ok)throw new Error("HTTP "+r.status);return r.json();}).then(j=>{
   PRACAS=(Array.isArray(j.pracas)?j.pracas:[]).filter(x=>Number.isFinite(x.la)&&Number.isFinite(x.lo));
   TARIFA_BASE=j.tarifas&&typeof j.tarifas==="object"?j.tarifas:{};
   PRACAS_INFO=`Praças: ${PRACAS.length} (ANTT de ${tOk(j.atualizado,20)})`;
@@ -231,7 +231,7 @@ function viaAtual(o,d){
 function sugerirPedagio(o,d,cam){
   const polo=x=>/^(camacari|dias d'avila|candeias)\//.test(chave(x.nome));
   const extra=(polo(o)||polo(d))?38.4:0;
-  if(cam==="bauducco"&&((ehExtrema(o)&&ehNE(d))||(ehExtrema(d)&&ehNE(o)))) return {valor:399.5+extra,txt:"Rota Bauducco: Fernão Dias + BR-381 (João Monlevade) + BR-116. Valor do QualP, 5 eixos."};
+  if(cam==="bauducco"&&((ehExtrema(o)&&ehNE(d))||(ehExtrema(d)&&ehNE(o)))) return {valor:466.5+extra,txt:"Rota Bauducco: Fernão Dias + BR-381 (5 pórticos, com João Monlevade) + BR-116. 5 eixos."};
   if(cam==="principal"&&((ehSP(o)&&ehNE(d))||(ehSP(d)&&ehNE(o)))){
     const sp=ehSP(o)?o:d, interior=sp.la>=-23.25&&sp.lo< -46.4;
     return {valor:662.5+extra,txt:"Rota principal: Dutra (Resende, Volta Redonda) + BR-393 (Sapucaia) + Rio-Bahia (Gov. Valadares, Vitória da Conquista). Valor do QualP saindo de São Paulo, 5 eixos."+(interior?" Saindo do interior pela Dom Pedro I o pedágio muda: confira no QualP.":"")};
