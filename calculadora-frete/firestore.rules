@@ -1,0 +1,49 @@
+rules_version = '2';
+// Regras do banco da Calculadora de Frete Transccema.
+// Só quem fez login (usuário criado por você no Firebase) lê e grava.
+// Cole este texto em: Console do Firebase → Firestore Database → Regras → Publicar.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function logado() { return request.auth != null; }
+    function numeroOk(v) { return v is number && v >= 0; }
+
+    // Parâmetros da ANTT e da empresa
+    match /config/parametros {
+      allow read: if logado();
+      allow write: if logado()
+        && numeroOk(request.resource.data.ccd) && request.resource.data.ccd < 50
+        && numeroOk(request.resource.data.cc)
+        && request.resource.data.divisor > 0 && request.resource.data.divisor <= 1
+        && numeroOk(request.resource.data.adValorem) && request.resource.data.adValorem < 0.1;
+    }
+
+    // CDs e endereços
+    match /cds/{id} {
+      allow read: if logado();
+      allow write: if logado() && (request.method == 'delete' ||
+        (request.resource.data.nome is string && request.resource.data.nome.size() <= 100));
+    }
+
+    // Rotas conhecidas (km e pedágio)
+    match /rotas/{id} {
+      allow read: if logado();
+      allow write: if logado() && (request.method == 'delete' ||
+        (numeroOk(request.resource.data.km) && numeroOk(request.resource.data.pedagio)));
+    }
+
+    // Tabela de frete para conferência
+    match /tabelaFrete/{id} {
+      allow read: if logado();
+      allow write: if logado() && (request.method == 'delete' ||
+        (numeroOk(request.resource.data.km) && numeroOk(request.resource.data.frete)));
+    }
+
+    // Histórico de cotações: grava e lê; não apaga (fica de registro)
+    match /cotacoes/{id} {
+      allow read: if logado();
+      allow create: if logado() && numeroOk(request.resource.data.freteMinimo) && numeroOk(request.resource.data.km);
+      allow update, delete: if false;
+    }
+  }
+}
