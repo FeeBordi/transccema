@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Frete mínimo Transccema</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: painel de cotação de transportadora, direto e confiável, número grande e conta aberta.
+   IDEA: o "espelho de frete" que o comercial manda ao cliente: resultado em destaque, cada linha da conta à vista.
+   PICTURE: o resultado ao vivo, grande, ao lado dos campos; a fita de rota coleta → entrega com o pedágio no meio.
+   COLOUR/TYPE: azul Transccema #1F2F86 dominante, aço claro de apoio, vermelho só para abaixo do piso. Inter Tight + Inter.
+   LAYOUT: abas no topo; Cotação em duas colunas (campos | resultado); tabelas largas nas outras abas. */
+:root{color-scheme:light dark;
+--bg:light-dark(#eef1f6,#0e121b);--card:light-dark(#ffffff,#161c29);--ink:light-dark(#141a2b,#e8ecf5);--mut:light-dark(#5d6680,#98a2bb);
+--line:light-dark(#dde3ee,#283148);--soft:light-dark(#f4f6fb,#1c2334);--blue:#1F2F86;--blue2:light-dark(#2b3fae,#7d8ff0);
+--ok:light-dark(#15803d,#4ade80);--okbg:light-dark(#ecfdf3,#10291b);--bad:light-dark(#c81e1e,#f87171);--badbg:light-dark(#fef2f2,#2e1416);
+--mid:light-dark(#a16207,#facc15);--midbg:light-dark(#fefce8,#2a2410)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.big b{font-family:"Inter Tight",Inter,sans-serif}
+.hd{background:var(--blue);color:#fff;padding:18px max(4vw,16px) 0}
+.hd h1{margin:0;font-size:clamp(24px,3.4vw,34px);line-height:1.1}
+.hd p{margin:4px 0 12px;color:#c9d1f3;font-size:14px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
+.chips span{background:rgba(255,255,255,.12);border-radius:20px;padding:4px 11px;font-size:13px}
+.tabs{display:flex;gap:2px;overflow-x:auto}
+.tabs button{flex:none;border:0;background:transparent;color:#c9d1f3;font:600 15px Inter,sans-serif;padding:12px 16px;border-radius:8px 8px 0 0;cursor:pointer;min-height:44px}
+.tabs button[aria-selected=true]{background:var(--bg);color:var(--ink)}
+main{max-width:1240px;margin:0 auto;padding:20px max(3vw,12px) 40px}
+.view{display:none}.view.on{display:block}
+.status{font-size:13px;color:var(--mut);margin-bottom:12px;min-height:20px}
+.status.err{color:var(--bad)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px}
+.grid{display:grid;grid-template-columns:minmax(0,420px) minmax(0,1fr);gap:18px}
+.form{padding:22px;display:grid;gap:14px;align-content:start}
+fieldset{border:1px solid var(--line);border-radius:12px;padding:12px 14px 14px;margin:0;display:grid;gap:10px}
+legend{font-weight:700;font-size:14px;padding:0 6px}
+label{display:grid;gap:5px;font-size:14px;font-weight:600}
+label small,.hint{font-weight:400;color:var(--mut);font-size:13px}
+input,select{font:16px Inter,sans-serif;padding:11px 12px;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--ink);width:100%;min-height:44px}
+input:focus,select:focus,button:focus-visible{outline:3px solid color-mix(in srgb,var(--blue2) 45%,transparent);outline-offset:1px}
+input.bad{border-color:var(--bad)}
+.err-msg{color:var(--bad);font-size:13px;font-weight:500}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tg{display:flex;gap:10px;align-items:center;font-weight:600;font-size:14px;cursor:pointer;min-height:44px}
+.tg input{width:22px;height:22px;min-height:0;accent-color:var(--blue)}
+.res{padding:22px;display:grid;gap:16px;align-content:start}
+.big{background:var(--blue);color:#fff;border-radius:14px;padding:22px 24px}
+.big small{color:#c9d1f3;font-size:14px}
+.big b{display:block;font-size:clamp(36px,6vw,56px);line-height:1.05;margin:4px 0 6px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.big p{margin:0;color:#c9d1f3;font-size:14px}
+.tape{display:flex;align-items:flex-start;overflow-x:auto;padding:4px 2px}
+.tape .st{flex:none;display:grid;justify-items:center;gap:2px;font-size:13px;color:var(--mut);max-width:150px;text-align:center}
+.tape .st i{width:14px;height:14px;border-radius:50%;background:var(--blue2)}
+.tape .st b{color:var(--ink);font-size:13px}
+.tape .ln{flex:1 0 24px;height:3px;background:var(--line);margin-top:6px}
+.brk{border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.brk div{display:flex;justify-content:space-between;gap:12px;padding:10px 14px;border-bottom:1px solid var(--line);font-size:15px}
+.brk div:last-child{border:0}
+.brk em{font-style:normal;color:var(--mut);font-size:13px;display:block}
+.brk .sub{background:var(--soft);font-weight:600}
+.brk .tot{background:var(--blue);color:#fff;font-weight:700}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
+.cmp{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
+.cmp div{border-radius:12px;padding:12px 14px;background:var(--soft);font-size:14px}
+.cmp b{display:block;font-size:20px;font-variant-numeric:tabular-nums}
+.cmp .ok{background:var(--okbg)}.cmp .ok b{color:var(--ok)}
+.cmp .bad{background:var(--badbg)}.cmp .bad b{color:var(--bad)}
+.cmp .mid{background:var(--midbg)}.cmp .mid b{color:var(--mid)}
+.acts{display:flex;flex-wrap:wrap;gap:8px}
+.btn{border:0;border-radius:9px;padding:11px 16px;font:600 15px Inter,sans-serif;cursor:pointer;min-height:44px;background:var(--blue);color:#fff}
+.btn.l{background:var(--card);color:var(--ink);border:1px solid var(--line)}
+.btn.x{background:transparent;color:var(--bad);border:1px solid var(--line);padding:8px 10px;min-height:36px}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:14px}
+.sum div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:14px;color:var(--mut)}
+.sum b{display:block;font-size:24px;color:var(--ink);font-family:"Inter Tight",sans-serif}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font-size:13px;color:var(--mut);font-weight:600;padding:10px 8px;border-bottom:2px solid var(--line);background:var(--soft);white-space:nowrap}
+td{padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+td input{min-height:38px;padding:7px 9px;font-size:15px}
+td input.n{text-align:right;max-width:120px}
+th.n,td.n{text-align:right}
+.pill{display:inline-block;padding:3px 10px;border-radius:20px;font-size:13px;font-weight:600;white-space:nowrap}
+.pill.ok{background:var(--okbg);color:var(--ok)}.pill.mid{background:var(--midbg);color:var(--mid)}.pill.bad{background:var(--badbg);color:var(--bad)}
+.busca{position:relative}
+.sug{display:grid;gap:4px;margin-top:6px}
+.sug button{all:unset;cursor:pointer;display:block;padding:9px 11px;border:1px solid var(--line);border-radius:9px;background:var(--soft);font-size:14px;line-height:1.35}
+.sug button:hover,.sug button:focus-visible{border-color:var(--blue2);outline:none}
+.sug button b{display:block;font-weight:600}
+.sug button span{color:var(--mut);font-size:13px}
+.sug .msg{font-size:13px;color:var(--mut);padding:4px 2px}
+.sug .msg.err{color:var(--bad)}
+.linkbtn{all:unset;cursor:pointer;color:var(--blue2);font-weight:600;text-decoration:underline;font-size:13px}
+.note{font-size:13px;color:var(--mut);margin:10px 2px 0}
+.pad{padding:18px}
+h2{font-size:20px;margin:24px 0 10px}
+.login{position:fixed;inset:0;z-index:50;background:color-mix(in srgb,var(--blue) 92%,black);display:grid;place-items:center;padding:20px}
+.login form{background:var(--card);border-radius:16px;padding:26px;width:min(400px,100%);display:grid;gap:14px}
+.login h2{margin:0;font-size:24px}
+.user{margin-left:auto;display:flex;gap:10px;align-items:center;font-size:13px;color:#c9d1f3}
+.user button{all:unset;cursor:pointer;color:#fff;text-decoration:underline;font-size:13px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:11px 18px;border-radius:10px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw}
+.toast.on{opacity:1}
+@media (prefers-reduced-motion:reduce){.toast{transition:none}}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}.res{order:-1}}
+@media(max-width:600px){table{font-size:13px}.row2{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header class="hd">
+  <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><h1>Frete mínimo Transccema</h1><div class="user"><span id="usuario"></span><button type="button" id="bSair" hidden>Sair</button></div></div>
+  <p>Piso ANTT + pedágio, com PIS/COFINS e ad valorem. Da coleta à entrega, CD para CD.</p>
+  <div class="chips" id="chips"></div>
+  <nav class="tabs" role="tablist">
+    <button role="tab" aria-selected="true" data-v="cotacao">Cotação</button>
+    <button role="tab" aria-selected="false" data-v="enderecos">Endereços e rotas</button>
+    <button role="tab" aria-selected="false" data-v="conferencia">Conferir tabela</button>
+    <button role="tab" aria-selected="false" data-v="historico">Histórico</button>
+    <button role="tab" aria-selected="false" data-v="parametros">Parâmetros</button>
+  </nav>
+</header>
+<datalist id="cidades"></datalist>
+<main>
+  <div class="status" id="status" role="status">Conectando…</div>
+  <button class="btn" type="button" id="bSeed" hidden style="margin-bottom:14px">Carregar dados iniciais no banco (CDs, rotas e tabela de frete)</button>
+
+  <section class="view on" id="v-cotacao">
+    <div class="grid">
+      <form class="card form" id="fCot" novalidate>
+        <fieldset>
+          <legend>Coleta (origem)</legend>
+          <label>CD cadastrado<select id="oSel"></select></label>
+          <div id="oOutro" hidden>
+            <div class="busca"><label>Buscar endereço (TomTom)<input id="oBusca" autocomplete="off" placeholder="Empresa, rua ou CEP — ex.: Bridgestone Camaçari"></label><div class="sug" id="oSug"></div></div>
+            <label style="margin-top:10px">Endereço<input id="oEnd" autocomplete="off" placeholder="Rua, número, bairro"></label>
+            <label style="margin-top:10px">Cidade/UF<input id="oCid" list="cidades" autocomplete="off" placeholder="Comece a digitar: Camaçari/BA"></label>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Entrega (destino)</legend>
+          <label>CD cadastrado<select id="dSel"></select></label>
+          <div id="dOutro" hidden>
+            <div class="busca"><label>Buscar endereço (TomTom)<input id="dBusca" autocomplete="off" placeholder="Empresa, rua ou CEP — ex.: Rua da Mooca 2000, São Paulo"></label><div class="sug" id="dSug"></div></div>
+            <label style="margin-top:10px">Endereço<input id="dEnd" autocomplete="off" placeholder="Rua, número, bairro"></label>
+            <label style="margin-top:10px">Cidade/UF<input id="dCid" list="cidades" autocomplete="off" placeholder="Comece a digitar: Santo André/SP"></label>
+          </div>
+        </fieldset>
+        <div class="row2">
+          <label>Distância (km)<input id="km" inputmode="decimal" autocomplete="off"><small id="kmHint">Escolha coleta e entrega.</small><button type="button" class="linkbtn" id="kmRota" hidden>Calcular pela rota (TomTom)</button></label>
+          <label>Pedágio 5 eixos (R$)<input id="ped" inputmode="decimal" autocomplete="off"><small id="pedHint">&nbsp;</small></label>
+        </div>
+        <a class="btn" id="qualp" href="https://qualp.com.br/" target="_blank" rel="noopener" style="display:none;background:#e8471c;text-align:center;text-decoration:none">Ver rota e pedágio no QualP (5 eixos) ↗</a>
+        <div class="hint" id="qualpInfo" hidden></div>
+        <a class="btn l" id="gmaps" href="https://www.google.com/maps" target="_blank" rel="noopener" style="text-align:center;text-decoration:none;display:none">Conferir rota e km no Google Maps ↗</a>
+        <label>Valor da nota fiscal (R$)<input id="nf" inputmode="decimal" autocomplete="off" placeholder="Ex.: 300.000,00"><small>Para o ad valorem.</small></label>
+        <label class="tg"><input type="checkbox" id="ret"> Somar retorno vazio no piso</label>
+        <label>Frete oferecido ao cliente (opcional)<input id="ofer" inputmode="decimal" autocomplete="off" placeholder="Ex.: 17.500,00"></label>
+        <label class="tg"><input type="checkbox" id="guardaRota" checked> Ao salvar, guardar km e pedágio desta rota para as próximas</label>
+        <div class="err-msg" id="fErr" role="alert"></div>
+      </form>
+      <div class="card res" aria-live="polite">
+        <div class="big"><small>Frete mínimo Transccema</small><b id="rTot">—</b><p id="rSub">Escolha coleta e entrega.</p></div>
+        <div class="tape" id="tape"></div>
+        <div class="brk" id="brk"></div>
+        <div class="cmp" id="cmp"></div>
+        <div class="acts">
+          <button class="btn" type="button" id="bCopy">Copiar para WhatsApp</button>
+          <button class="btn l" type="button" id="bSave">Salvar no histórico</button>
+          <button class="btn l" type="button" id="bXlsx">Baixar planilha</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="view" id="v-enderecos">
+    <h2 style="margin-top:0">CDs e endereços</h2>
+    <div class="card pad busca" style="margin-bottom:12px"><label>Adicionar CD pelo mapa (TomTom)<input id="cdBusca" autocomplete="off" placeholder="Nome da empresa ou endereço — ex.: Mondelez Vitória de Santo Antão"></label><div class="sug" id="cdSug"></div></div>
+    <div class="card">
+      <div class="scroll"><table id="cdTab"><thead><tr><th>Nome</th><th>Endereço</th><th>Cidade/UF</th><th>No mapa</th><th></th></tr></thead><tbody></tbody></table></div>
+      <div class="pad acts"><button class="btn l" type="button" id="cdAdd">+ Endereço</button><button class="btn" type="button" id="cdSave">Salvar endereços</button></div>
+    </div>
+    <h2>Rotas conhecidas</h2>
+    <div class="card">
+      <div class="scroll"><table id="rtTab"><thead><tr><th>Origem (cidade/UF)</th><th>Destino (cidade/UF)</th><th class="n">Km</th><th class="n">Pedágio 5 eixos</th><th>Observação</th><th></th></tr></thead><tbody></tbody></table></div>
+      <div class="pad acts"><button class="btn l" type="button" id="rtAdd">+ Rota</button><button class="btn" type="button" id="rtSave">Salvar rotas</button></div>
+    </div>
+    <p class="note">A cotação procura a rota aqui (nos dois sentidos) e usa o km e o pedágio dela. Sem rota cadastrada, o km sai estimado pela distância entre as cidades e o pedágio é sugerido só no corredor SP ⇄ Nordeste.</p>
+  </section>
+
+  <section class="view" id="v-conferencia">
+    <div class="sum" id="cSum"></div>
+    <div class="card">
+      <div class="scroll"><table id="cTab"><thead><tr><th>Rota</th><th class="n">Km</th><th class="n">Frete da tabela</th><th class="n">Pedágio</th><th class="n">Piso ANTT</th><th class="n">Folga s/ piso</th><th class="n">Mínimo Transccema*</th><th>Situação</th><th></th></tr></thead><tbody></tbody></table></div>
+      <div class="pad acts"><button class="btn l" type="button" id="cAdd">+ Rota</button><button class="btn" type="button" id="cSaveBtn">Salvar tabela</button></div>
+    </div>
+    <p class="note">*Mínimo Transccema = (piso + pedágio) ÷ divisor PIS/COFINS, sem ad valorem. Vermelho: abaixo do piso ANTT, não emite CIOT. Amarelo: abaixo do mínimo Transccema ou folga menor que 10%.</p>
+  </section>
+
+  <section class="view" id="v-historico">
+    <div class="card">
+      <div class="scroll"><table id="hTab"><thead><tr><th>Data</th><th>Coleta</th><th>Entrega</th><th class="n">Km</th><th class="n">Piso</th><th class="n">Pedágio</th><th class="n">Frete mínimo</th><th class="n">Oferecido</th><th>Situação</th></tr></thead><tbody></tbody></table></div>
+      <div class="pad acts"><button class="btn" type="button" id="hXlsx">Baixar planilha completa (.xlsx)</button></div>
+    </div>
+    <p class="note">Cada cotação salva fica no banco (Firebase) e vai na planilha baixada (abas Histórico, Endereços, Rotas, Conferência e Parâmetros).</p>
+  </section>
+
+  <section class="view" id="v-parametros">
+    <form class="card form" id="fPar" novalidate style="max-width:760px">
+      <div class="row2">
+        <label>CCD — R$/km (Tabela A, carga geral, 5 eixos)<input id="pCcd" inputmode="decimal"></label>
+        <label>CC — carga e descarga (R$)<input id="pCc" inputmode="decimal"></label>
+        <label>Fator retorno vazio<input id="pRet" inputmode="decimal"></label>
+        <label>Divisor PIS/COFINS<input id="pDiv" inputmode="decimal"></label>
+        <label>Ad valorem (% da nota)<input id="pAdv" inputmode="decimal"></label>
+        <label>Vigência da tabela ANTT<input id="pVig" autocomplete="off"></label>
+      </div>
+      <div class="err-msg" id="pErr" role="alert"></div>
+      <div class="acts"><button class="btn" type="submit" id="pSave">Salvar parâmetros</button></div>
+    </form>
+  </section>
+</main>
+<div class="toast" id="toast"></div>
+<div class="login" id="login">
+  <form id="fLogin" novalidate>
+    <h2>Frete mínimo Transccema</h2>
+    <label>E-mail<input id="lEmail" type="email" autocomplete="username"></label>
+    <label>Senha<input id="lSenha" type="password" autocomplete="current-password"></label>
+    <div class="err-msg" id="lErr" role="alert"></div>
+    <button class="btn" type="submit" id="bEntrar">Entrar</button>
+    <button class="btn l" type="button" id="bEsqueci">Esqueci a senha</button>
+  </form>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
