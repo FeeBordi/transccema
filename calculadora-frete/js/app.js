@@ -308,7 +308,8 @@ function pracasNoCaminho(pontos){
   /* cabines alternativas da mesma praça (ex.: Arujá Norte e Arujá Rodoanel, a menos de 3 km): o caminhão paga uma só */
   const fica=[];
   for(const x of achou.sort((a,b)=>a.idx-b.idx)){
-    const j=fica.findIndex(y=>y.c===x.c&&y.r===x.r&&Math.hypot(y.la-x.la,(y.lo-x.lo)*Math.cos(x.la*Math.PI/180))*111.32<3);
+    /* também: mesma praça listada por duas concessionárias (antiga e nova), a menos de 500 m */
+    const j=fica.findIndex(y=>{const km=Math.hypot(y.la-x.la,(y.lo-x.lo)*Math.cos(x.la*Math.PI/180))*111.32;return km<0.5||(y.c===x.c&&y.r===x.r&&km<3);});
     if(j<0){ fica.push(x); continue; }
     if(!tarifaDe(fica[j].id)&&tarifaDe(x.id)) fica[j]=x;
   }
