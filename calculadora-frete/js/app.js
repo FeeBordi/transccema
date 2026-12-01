@@ -150,8 +150,9 @@ const NE=["BA","SE","AL","PE","PB","RN"];
 /* Caminhos que a Transccema faz de verdade. "via" vai de SP para o Nordeste (sul → norte). */
 const CAMINHOS={
   principal:{nome:"Rota principal — Dutra + Rio-Bahia",via:[
-    {nome:"Dutra (São José dos Campos)",la:-23.1888,lo:-45.8585},
-    {nome:"Dutra (Resende)",la:-22.4648,lo:-44.4887},
+    {nome:"Dutra (Arujá)",la:-23.4166,lo:-46.3610,sp:true},
+    {nome:"Dutra (São José dos Campos)",la:-23.1888,lo:-45.8585,sp:true},
+    {nome:"Dutra (Resende)",la:-22.4648,lo:-44.4887,sp:true},
     {nome:"Sapucaia",la:-21.9949,lo:-42.9142},
     {nome:"BR-116 (Governador Valadares)",la:-18.8030,lo:-41.9856},
     {nome:"BR-116 (Vitória da Conquista)",la:-14.8081,lo:-40.7887},
@@ -180,7 +181,9 @@ function pontosVia(o,d,cam){
   const la1=o.la??(o.cid&&o.cid.la), la2=d.la??(d.cid&&d.cid.la);
   if(!Number.isFinite(la1)||!Number.isFinite(la2)) return [];
   const min=Math.min(la1,la2)+0.1, max=Math.max(la1,la2)-0.1;
-  const dentro=lista.filter(c=>c.la>min&&c.la<max);
+  /* saindo de qualquer lugar de SP (capital ou interior), o caminhão vai para a Dutra: mantém os pontos da Dutra */
+  const sul=la1<la2?o:d, sulSP=!!(sul.cid&&sul.cid.uf==="SP");
+  const dentro=lista.filter(c=>c.la<max&&(c.la>min||(sulSP&&c.sp)));
   return la1<la2?dentro:dentro.reverse();
 }
 /* pontos de passagem salvos no banco: só aceita lista válida */
@@ -198,7 +201,7 @@ function sugerirPedagio(o,d,cam){
   const polo=x=>/^(camacari|dias d'avila|candeias)\//.test(chave(x.nome));
   const extra=(polo(o)||polo(d))?38.4:0;
   if(cam==="bauducco"&&((ehExtrema(o)&&ehNE(d))||(ehExtrema(d)&&ehNE(o)))) return {valor:399.5+extra,txt:"Rota Bauducco: Fernão Dias + BR-381 (João Monlevade) + BR-116. Valor do QualP, 5 eixos."};
-  if(cam==="principal"&&((ehSP(o)&&ehNE(d))||(ehSP(d)&&ehNE(o)))) return {valor:662.5+extra,txt:"Rota principal: Dutra desde SP (S. J. dos Campos, Resende) + Sapucaia + Rio-Bahia (Gov. Valadares, Vitória da Conquista). Valor do QualP, 5 eixos."};
+  if(cam==="principal"&&((ehSP(o)&&ehNE(d))||(ehSP(d)&&ehNE(o)))) return {valor:662.5+extra,txt:"Rota principal: Dutra desde SP (Arujá, S. J. dos Campos, Resende) + Sapucaia + Rio-Bahia (Gov. Valadares, Vitória da Conquista). Valor do QualP, 5 eixos."};
   return null;
 }
 function acharRota(oNome,dNome){
