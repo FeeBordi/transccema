@@ -149,8 +149,18 @@ function kmEstimado(a,b){
 const NE=["BA","SE","AL","PE","PB","RN"];
 /* Caminhos que a Transccema faz de verdade. "via" vai de SP para o Nordeste (sul → norte). */
 const CAMINHOS={
-  principal:{nome:"Rota principal — Dutra + Rio-Bahia",via:["Resende/RJ","Sapucaia/RJ","Governador Valadares/MG","Vitória da Conquista/BA","Itatim/BA"]},
-  bauducco:{nome:"Rota Bauducco — Fernão Dias + BR-381",via:["João Monlevade/MG","Governador Valadares/MG","Vitória da Conquista/BA","Itatim/BA"]},
+  principal:{nome:"Rota principal — Dutra + Rio-Bahia",via:[
+    {nome:"Dutra (São José dos Campos)",la:-23.1888,lo:-45.8585},
+    {nome:"Dutra (Resende)",la:-22.4648,lo:-44.4887},
+    {nome:"Sapucaia",la:-21.9949,lo:-42.9142},
+    {nome:"BR-116 (Governador Valadares)",la:-18.8030,lo:-41.9856},
+    {nome:"BR-116 (Vitória da Conquista)",la:-14.8081,lo:-40.7887},
+    {nome:"Itatim",la:-12.7099,lo:-39.6952}]},
+  bauducco:{nome:"Rota Bauducco — Fernão Dias + BR-381",via:[
+    {nome:"BR-381 (João Monlevade)",la:-19.8126,lo:-43.1735},
+    {nome:"BR-116 (Governador Valadares)",la:-18.8030,lo:-41.9856},
+    {nome:"BR-116 (Vitória da Conquista)",la:-14.8081,lo:-40.7887},
+    {nome:"Itatim",la:-12.7099,lo:-39.6952}]},
   livre:{nome:"Livre — o TomTom escolhe",via:[]}
 };
 const ehNE=x=>!!x&&NE.includes(x.uf), ehSP=x=>!!x&&x.uf==="SP", ehExtrema=x=>!!x&&chave(x.nome)==="extrema/mg";
@@ -166,10 +176,10 @@ function caminhoAtual(o,d){
 }
 /* pontos de passagem na ordem da viagem; ignora os que ficam fora do trecho (ex.: origem já na Bahia) */
 function pontosVia(o,d,cam){
-  const lista=(CAMINHOS[cam]||CAMINHOS.livre).via.map(cidade).filter(Boolean);
+  const lista=(CAMINHOS[cam]||CAMINHOS.livre).via;
   const la1=o.la??(o.cid&&o.cid.la), la2=d.la??(d.cid&&d.cid.la);
   if(!Number.isFinite(la1)||!Number.isFinite(la2)) return [];
-  const min=Math.min(la1,la2)+0.25, max=Math.max(la1,la2)-0.25;
+  const min=Math.min(la1,la2)+0.1, max=Math.max(la1,la2)-0.1;
   const dentro=lista.filter(c=>c.la>min&&c.la<max);
   return la1<la2?dentro:dentro.reverse();
 }
@@ -177,7 +187,7 @@ function sugerirPedagio(o,d,cam){
   const polo=x=>/^(camacari|dias d'avila|candeias)\//.test(chave(x.nome));
   const extra=(polo(o)||polo(d))?38.4:0;
   if(cam==="bauducco"&&((ehExtrema(o)&&ehNE(d))||(ehExtrema(d)&&ehNE(o)))) return {valor:399.5+extra,txt:"Rota Bauducco: Fernão Dias + BR-381 (João Monlevade) + BR-116. Valor do QualP, 5 eixos."};
-  if(cam==="principal"&&((ehSP(o)&&ehNE(d))||(ehSP(d)&&ehNE(o)))) return {valor:662.5+extra,txt:"Rota principal: Dutra (Resende) + Sapucaia + Rio-Bahia (Gov. Valadares, Vitória da Conquista). Valor do QualP, 5 eixos."};
+  if(cam==="principal"&&((ehSP(o)&&ehNE(d))||(ehSP(d)&&ehNE(o)))) return {valor:662.5+extra,txt:"Rota principal: Dutra desde SP (S. J. dos Campos, Resende) + Sapucaia + Rio-Bahia (Gov. Valadares, Vitória da Conquista). Valor do QualP, 5 eixos."};
   return null;
 }
 function acharRota(oNome,dNome){
@@ -254,7 +264,7 @@ const fe={
     const gm=$("gmaps"),txt=x=>x?[x.endereco,x.cid?x.cid.nome:x.cidadeTxt].filter(Boolean).join(", ")+", Brasil":"";
     $("qualp").style.display=(o&&d&&(o.cid||o.cidadeTxt)&&(d.cid||d.cidadeTxt))?"block":"none";
     if(o&&d&&(o.cid||o.cidadeTxt)&&(d.cid||d.cidadeTxt)){
-      const via=pontosVia(o,d,caminhoAtual(o,d)).map(c=>c.nome.replace("/",", ")+", Brasil").join("|");
+      const via=pontosVia(o,d,caminhoAtual(o,d)).map(c=>c.la+","+c.lo).join("|");
       gm.href="https://www.google.com/maps/dir/?api=1&travelmode=driving&origin="+encodeURIComponent(txt(o))+"&destination="+encodeURIComponent(txt(d))+(via?"&waypoints="+encodeURIComponent(via):"");
       gm.style.display="block";
     }else gm.style.display="none";
@@ -357,7 +367,7 @@ const mapa={
     const ptO={la:o.la??(o.cid&&o.cid.la),lo:o.lo??(o.cid&&o.cid.lo)}, ptD={la:d.la??(d.cid&&d.cid.la),lo:d.lo??(d.cid&&d.cid.lo)};
     if(![ptO.la,ptO.lo,ptD.la,ptD.lo].every(Number.isFinite)){ mapa.esconder(); return; }
     const cam=caminhoAtual(o,d), via=pontosVia(o,d,cam);
-    const viaTxt=via.length?" via "+via.map(c=>c.nome.split("/")[0]).join(" → "):"";
+    const viaTxt=via.length?" via "+via.map(c=>c.nome).join(" → "):"";
     if(!soMapa) $("kmHint").textContent="Calculando a rota no TomTom…";
     $("mapaVia").textContent="Calculando o caminho…"; $("mapaBox").hidden=false;
     try{
