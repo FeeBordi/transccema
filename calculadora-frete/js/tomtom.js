@@ -65,7 +65,7 @@ async function buscar(input) {
 async function rota(input) {
   const pts = input.locations.map(([lon, lat]) => `${lat},${lon}`).join(":");
   const p = new URLSearchParams({
-    key: TOMTOM_KEY, travelMode: "truck", routeType: "fast", traffic: "false",
+    key: TOMTOM_KEY, travelMode: "truck", routeType: "fastest", traffic: "false",
     vehicleCommercial: "true", vehicleNumberOfAxles: String(VEICULO.eixos),
     vehicleWeight: String(VEICULO.pesoKg), vehicleHeight: String(VEICULO.alturaM),
     vehicleWidth: String(VEICULO.larguraM), vehicleLength: String(VEICULO.comprimentoM)
