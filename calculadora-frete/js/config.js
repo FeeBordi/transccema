@@ -5,12 +5,12 @@
 /* 1) Firebase: Console do Firebase → Configurações do projeto → Seus apps → Web → "Configuração do SDK".
       Esses valores NÃO são senha: a segurança vem das regras (firestore.rules) e do login. */
 export const FIREBASE_CONFIG = {
-  apiKey: "COLE_AQUI",
-  authDomain: "COLE_AQUI.firebaseapp.com",
-  projectId: "COLE_AQUI",
-  storageBucket: "COLE_AQUI.appspot.com",
-  messagingSenderId: "COLE_AQUI",
-  appId: "COLE_AQUI"
+  apiKey: "AIzaSyBv-XDcRRiFuWMgqKtroNbnwlr-Q_kwSmA",
+  authDomain: "transccema-frete.firebaseapp.com",
+  projectId: "transccema-frete",
+  storageBucket: "transccema-frete.firebasestorage.app",
+  messagingSenderId: "210348615840",
+  appId: "1:210348615840:web:475e52be9d75a15c8301c5"
 };
 
 /* 2) TomTom: developer.tomtom.com → Dashboard → Keys.
