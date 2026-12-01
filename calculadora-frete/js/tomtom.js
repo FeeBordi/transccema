@@ -61,8 +61,10 @@ async function buscar(input) {
   };
 }
 
-/* Rota de caminhão: devolve {features:[{properties:{summary:{lengthInMeters,travelTimeInSeconds}}}]} */
+/* Rota de caminhão: input.locations = [[lon,lat], ...] (origem, pontos de passagem, destino).
+   Devolve {features:[{properties:{summary:{lengthInMeters,travelTimeInSeconds}}, geometry:{pontos:[[lat,lon],...]}}]} */
 async function rota(input) {
+  if (!Array.isArray(input.locations) || input.locations.length < 2 || input.locations.length > 50) throw { code: "entrada", message: "pontos da rota inválidos" };
   const pts = input.locations.map(([lon, lat]) => `${lat},${lon}`).join(":");
   const p = new URLSearchParams({
     key: TOMTOM_KEY, travelMode: "truck", routeType: "fastest", traffic: "false",
@@ -73,7 +75,13 @@ async function rota(input) {
   const j = await pedir(`https://api.tomtom.com/routing/1/calculateRoute/${pts}/json?${p}`);
   const r = Array.isArray(j.routes) ? j.routes[0] : null;
   if (!r || !r.summary) throw { code: "rota" };
-  return { features: [{ properties: { summary: r.summary } }] };
+  const pontos = [];
+  for (const leg of (Array.isArray(r.legs) ? r.legs : [])) {
+    for (const q of (Array.isArray(leg.points) ? leg.points : [])) {
+      if (Number.isFinite(q.latitude) && Number.isFinite(q.longitude)) pontos.push([q.latitude, q.longitude]);
+    }
+  }
+  return { features: [{ properties: { summary: r.summary }, geometry: { pontos } }] };
 }
 
 export async function chamar(ferramenta, input) {
@@ -81,4 +89,9 @@ export async function chamar(ferramenta, input) {
   if (ferramenta === "tomtom-fuzzy-search") return buscar(input);
   if (ferramenta === "tomtom-routing") return rota(input);
   throw { code: "entrada", message: "ferramenta desconhecida" };
+}
+
+/* Endereço da imagem do mapa (TomTom, mesma chave). */
+export function urlMapa() {
+  return `https://api.tomtom.com/map/1/tile/basic/main/{z}/{x}/{y}.png?key=${encodeURIComponent(TOMTOM_KEY)}&tileSize=256&language=pt-BR`;
 }

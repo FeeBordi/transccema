@@ -110,6 +110,11 @@ h2{font-size:20px;margin:24px 0 10px}
 @media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}.res{order:-1}}
 @media(max-width:600px){table{font-size:13px}.row2{grid-template-columns:1fr}}
 </style>
+<style>
+#mapaBox{display:grid;gap:6px}
+#mapaRota{height:340px;border-radius:10px;border:1px solid var(--line,#2a3350);overflow:hidden;background:#dfe6ef}
+@media (max-width:600px){#mapaRota{height:260px}}
+</style>
 </head>
 <body>
 <header class="hd">
@@ -150,10 +155,17 @@ h2{font-size:20px;margin:24px 0 10px}
             <label style="margin-top:10px">Cidade/UF<input id="dCid" list="cidades" autocomplete="off" placeholder="Comece a digitar: Santo André/SP"></label>
           </div>
         </fieldset>
+        <label>Caminho<select id="caminho">
+          <option value="auto">Automático</option>
+          <option value="principal">Rota principal — Dutra (Resende) + Sapucaia + Rio-Bahia (Gov. Valadares, Vitória da Conquista, Itatim)</option>
+          <option value="bauducco">Rota Bauducco — Extrema + Fernão Dias + BR-381 (João Monlevade) + Gov. Valadares</option>
+          <option value="livre">Livre — o TomTom escolhe a mais rápida</option>
+        </select><small>O km e o mapa seguem o caminho escolhido.</small></label>
         <div class="row2">
           <label>Distância (km)<input id="km" inputmode="decimal" autocomplete="off"><small id="kmHint">Escolha coleta e entrega.</small><button type="button" class="linkbtn" id="kmRota" hidden>Calcular pela rota (TomTom)</button></label>
           <label>Pedágio 5 eixos (R$)<input id="ped" inputmode="decimal" autocomplete="off"><small id="pedHint">&nbsp;</small></label>
         </div>
+        <div id="mapaBox" hidden><div id="mapaRota" role="img" aria-label="Mapa da rota"></div><small class="hint" id="mapaVia"></small></div>
         <a class="btn" id="qualp" href="https://qualp.com.br/" target="_blank" rel="noopener" style="display:none;background:#e8471c;text-align:center;text-decoration:none">Ver rota e pedágio no QualP (5 eixos) ↗</a>
         <div class="hint" id="qualpInfo" hidden></div>
         <a class="btn l" id="gmaps" href="https://www.google.com/maps" target="_blank" rel="noopener" style="text-align:center;text-decoration:none;display:none">Conferir rota e km no Google Maps ↗</a>
