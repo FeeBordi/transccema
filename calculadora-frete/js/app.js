@@ -149,14 +149,17 @@ function kmEstimado(a,b){
 const NE=["BA","SE","AL","PE","PB","RN"];
 /* Caminhos que a Transccema faz de verdade. "via" vai de SP para o Nordeste (sul → norte). */
 const CAMINHOS={
-  principal:{nome:"Rota principal — Dutra + Rio-Bahia",via:[
+  principal:{nome:"Rota principal — Dutra + BR-393 + Rio-Bahia",via:[
     {nome:"Dutra (Arujá)",la:-23.4166,lo:-46.3610,sp:true},
     {nome:"Dutra (São José dos Campos)",la:-23.1888,lo:-45.8585,sp:true},
-    {nome:"Dutra (Resende)",la:-22.4648,lo:-44.4887,sp:true},
-    {nome:"Sapucaia",la:-21.9949,lo:-42.9142},
-    {nome:"BR-116 (Governador Valadares)",la:-18.8030,lo:-41.9856},
+    {nome:"Dutra (Resende)",la:-22.4648,lo:-44.4887},
+    {nome:"Dutra (Volta Redonda)",la:-22.5899,lo:-44.0815},
+    {nome:"BR-393 (Barra do Piraí)",la:-22.4544,lo:-43.8349},
+    {nome:"BR-393 (Vassouras)",la:-22.3480,lo:-43.5644},
+    {nome:"Posto Lampião (BR-393, Sapucaia)",la:-21.9690,lo:-42.8740},
+    {nome:"Posto Cherokee (BR-116, Gov. Valadares)",la:-18.7230,lo:-41.9900},
     {nome:"BR-116 (Vitória da Conquista)",la:-14.8081,lo:-40.7887},
-    {nome:"Itatim",la:-12.7099,lo:-39.6952}]},
+    {nome:"Posto Reforço 4 (BR-116, Itatim)",la:-12.6883,lo:-39.6854}]},
   bauducco:{nome:"Rota Bauducco — Fernão Dias + BR-381",via:[
     {nome:"BR-381 (João Monlevade)",la:-19.8126,lo:-43.1735},
     {nome:"BR-116 (Governador Valadares)",la:-18.8030,lo:-41.9856},
@@ -175,16 +178,26 @@ function caminhoAtual(o,d){
   const v=$("caminho").value;
   return CAMINHOS[v]?v:caminhoAuto(o&&o.cid,d&&d.cid);
 }
-/* pontos de passagem na ordem da viagem; ignora os que ficam fora do trecho (ex.: origem já na Bahia) */
+/* pontos de passagem na ordem da viagem. A lista vai de SP para o Nordeste; só entra o ponto
+   que deixa o caminhão mais perto do destino do que o ponto anterior (assim, quem sai do meio
+   do caminho ou chega antes do fim não dá volta). */
 function pontosVia(o,d,cam){
   const lista=(CAMINHOS[cam]||CAMINHOS.livre).via;
-  const la1=o.la??(o.cid&&o.cid.la), la2=d.la??(d.cid&&d.cid.la);
-  if(!Number.isFinite(la1)||!Number.isFinite(la2)) return [];
-  const min=Math.min(la1,la2)+0.1, max=Math.max(la1,la2)-0.1;
-  /* saindo de qualquer lugar de SP (capital ou interior), o caminhão vai para a Dutra: mantém os pontos da Dutra */
-  const sul=la1<la2?o:d, sulSP=!!(sul.cid&&sul.cid.uf==="SP");
-  const dentro=lista.filter(c=>c.la<max&&(c.la>min||(sulSP&&c.sp)));
-  return la1<la2?dentro:dentro.reverse();
+  const A={la:o.la??(o.cid&&o.cid.la),lo:o.lo??(o.cid&&o.cid.lo)}, B={la:d.la??(d.cid&&d.cid.la),lo:d.lo??(d.cid&&d.cid.lo)};
+  if(![A.la,A.lo,B.la,B.lo].every(Number.isFinite)||!lista.length) return [];
+  const dist=(p,q)=>Math.hypot(p.la-q.la,(p.lo-q.lo)*Math.cos((p.la+q.la)*Math.PI/360));
+  /* qual ponta é o lado SP (início da lista) e qual é o lado Nordeste (fim da lista) */
+  const ini=lista[0], fim=lista[lista.length-1];
+  const aEhSul=dist(A,ini)+dist(B,fim)<=dist(B,ini)+dist(A,fim);
+  const sul=aEhSul?A:B, norte=aEhSul?B:A;
+  /* saindo de qualquer cidade de SP (capital ou interior), vai pelo Rodoanel/Dutra */
+  const lado=aEhSul?o:d, sulSP=!!(lado.cid&&lado.cid.uf==="SP");
+  const ficam=[]; let ultimo=sul;
+  for(const c of lista){
+    const forca=sulSP&&c.sp&&dist(c,sul)>0.05;
+    if(forca||(dist(c,norte)<dist(ultimo,norte)-0.02&&dist(c,norte)>0.05)){ ficam.push(c); ultimo=c; }
+  }
+  return aEhSul?ficam:ficam.reverse();
 }
 /* pontos de passagem salvos no banco: só aceita lista válida */
 function viaOk(v){
@@ -201,7 +214,7 @@ function sugerirPedagio(o,d,cam){
   const polo=x=>/^(camacari|dias d'avila|candeias)\//.test(chave(x.nome));
   const extra=(polo(o)||polo(d))?38.4:0;
   if(cam==="bauducco"&&((ehExtrema(o)&&ehNE(d))||(ehExtrema(d)&&ehNE(o)))) return {valor:399.5+extra,txt:"Rota Bauducco: Fernão Dias + BR-381 (João Monlevade) + BR-116. Valor do QualP, 5 eixos."};
-  if(cam==="principal"&&((ehSP(o)&&ehNE(d))||(ehSP(d)&&ehNE(o)))) return {valor:662.5+extra,txt:"Rota principal: Dutra desde SP (Arujá, S. J. dos Campos, Resende) + Sapucaia + Rio-Bahia (Gov. Valadares, Vitória da Conquista). Valor do QualP, 5 eixos."};
+  if(cam==="principal"&&((ehSP(o)&&ehNE(d))||(ehSP(d)&&ehNE(o)))) return {valor:662.5+extra,txt:"Rota principal: Dutra (Arujá, Resende, Volta Redonda) + BR-393 (Sapucaia) + Rio-Bahia (Gov. Valadares, Vitória da Conquista). Valor do QualP, 5 eixos."};
   return null;
 }
 function acharRota(oNome,dNome){
@@ -264,7 +277,7 @@ const fe={
     if(rt&&rt.via&&!S.via){ const mesmo=chave(rt.origem)===chave(o.cid.nome); S.via=(mesmo?rt.via:[...rt.via].reverse()).map(p=>({...p})); }
     if(rt){
       $("km").value=NUM.format(rt.km); $("ped").value=DIN.format(rt.pedagio); $("kmHint").textContent="Da rota cadastrada."+(rt.obs?" "+rt.obs+".":""); $("pedHint").textContent="Da rota cadastrada.";
-      if(podeRota) mapa.rota(o,d,true);
+      if(podeRota) mapa.rota(o,d,false);
     } else{
       $("km").value=NUM.format(kmEstimado(o.cid,d.cid)); $("kmHint").textContent="Estimado pela distância entre as cidades. Troque pelo km real.";
       const sg=sugerirPedagio(o.cid,d.cid,cam);
