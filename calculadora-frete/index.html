@@ -118,6 +118,14 @@ h2{font-size:20px;margin:24px 0 10px}
 .mapa-acoes{display:flex;gap:8px;flex-wrap:wrap}
 .mapa-acoes .btn{flex:1;min-width:160px}
 .pto-via span{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:#f59e0b;border:2px solid #fff;color:#111;font:700 12px/1 Inter,sans-serif;box-shadow:0 1px 4px rgba(0,0,0,.4);cursor:grab}
+.pedlista details{border:1px solid var(--line,#2a3350);border-radius:10px;padding:8px 10px}
+.pedlista summary{cursor:pointer}
+.pedlista .falta{color:#f59e0b;font-weight:600}
+.ptab{width:100%;border-collapse:collapse;margin:8px 0;font-size:14px}
+.ptab th,.ptab td{padding:5px 6px;border-bottom:1px solid var(--line,#2a3350);text-align:left;vertical-align:top}
+.ptab .n{text-align:right}
+.ptab tr.sem td{background:rgba(245,158,11,.10)}
+.ptab input.pcarro{width:96px;text-align:right}
 </style>
 </head>
 <body>
@@ -169,6 +177,7 @@ h2{font-size:20px;margin:24px 0 10px}
           <label>Distância (km)<input id="km" inputmode="decimal" autocomplete="off"><small id="kmHint">Escolha coleta e entrega.</small><button type="button" class="linkbtn" id="kmRota" hidden>Calcular pela rota (TomTom)</button></label>
           <label>Pedágio 5 eixos (R$)<input id="ped" inputmode="decimal" autocomplete="off"><small id="pedHint">&nbsp;</small></label>
         </div>
+        <div id="pedLista" class="pedlista"></div>
         <div id="mapaBox" hidden>
           <div class="hint">Está errado? <b>Clique na linha azul</b> para criar um ponto e <b>arraste</b> até a estrada certa. Os pontos laranja também podem ser arrastados; <b>clique num ponto</b> para tirar. Ao salvar a cotação, o caminho ajustado fica guardado para essa rota.</div>
           <div id="mapaRota" role="application" aria-label="Mapa da rota"></div>

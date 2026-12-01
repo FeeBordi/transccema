@@ -39,6 +39,14 @@ service cloud.firestore {
         (numeroOk(request.resource.data.km) && numeroOk(request.resource.data.frete)));
     }
 
+    // Tarifas de pedágio (carro) informadas pela equipe; 5 eixos = carro x mult
+    match /pedagios/{id} {
+      allow read: if logado();
+      allow write: if logado()
+        && numeroOk(request.resource.data.carro) && request.resource.data.carro < 200
+        && request.resource.data.mult is number && request.resource.data.mult >= 1 && request.resource.data.mult <= 12;
+    }
+
     // Histórico de cotações: grava e lê; não apaga (fica de registro)
     match /cotacoes/{id} {
       allow read: if logado();

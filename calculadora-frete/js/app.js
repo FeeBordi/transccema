@@ -34,7 +34,7 @@ const PADRAO = {
   ]
 };
 const copia=a=>a.map(x=>({...x}));
-const S={db:null,user:null,pt:{o:null,d:null},par:{...PADRAO.parametros},cds:copia(PADRAO.cds),rotas:copia(PADRAO.rotas),tab:copia(PADRAO.tabelaFrete),hist:[],last:null,via:null,viaHist:[]};
+const S={db:null,user:null,pt:{o:null,d:null},par:{...PADRAO.parametros},cds:copia(PADRAO.cds),rotas:copia(PADRAO.rotas),tab:copia(PADRAO.tabelaFrete),hist:[],last:null,via:null,viaHist:[],ped:new Map(),pedRota:null};
 const subs=[];
 
 function dbErrMsg(e){
@@ -87,6 +87,10 @@ const api={
       if(!q.empty) S.tab=q.docs.map(x=>{const d=x.data()||{};return{id:x.id,rota:tOk(d.rota,120),km:nOk(d.km,0),frete:nOk(d.frete,0),pedagio:nOk(d.pedagio,0)}});
       fe.conferencia();
     },falha));
+    subs.push(db.collection("pedagios").onSnapshot(q=>{
+      const m=new Map(); q.docs.forEach(x=>{const d=x.data()||{};const c=Number(d.carro),k=Number(d.mult);if(Number.isFinite(c)&&c>=0)m.set(x.id,{carro:c,mult:Number.isFinite(k)&&k>0?k:5,obs:tOk(d.obs,120),por:tOk(d.por,80),em:tOk(d.em,40)});});
+      S.ped=m; if(S.pedRota) fe.pedagioRota(S.pedRota.pontos,S.pedRota.o,S.pedRota.d,true);
+    },e=>{ console.warn("pedagios",e); }));
     subs.push(db.collection("cotacoes").orderBy("criadoEm","desc").limit(300).onSnapshot(q=>{
       S.hist=q.docs.map(x=>({id:x.id,...(x.data()||{})})); fe.historico();
     },falha));
@@ -126,6 +130,13 @@ const munPronto=fetch("data/municipios.json").then(r=>{if(!r.ok)throw new Error(
   $("cidades").innerHTML=lista.map(([n,u])=>`<option value="${esc(n+"/"+u)}">`).join("");
 }).catch(()=>setStatus("Não carregou a lista de cidades (data/municipios.json): o km não será estimado, digite à mão.",true));
 const cidade=txt=>MUN.get(chave(txt))||null;
+/* praças de pedágio: federais (ANTT) + estaduais cadastradas por nós; tarifas de carro já conferidas */
+let PRACAS=[],TARIFA_BASE={},PRACAS_INFO="";
+const pracasPronto=fetch("data/pracas.json").then(r=>{if(!r.ok)throw new Error("HTTP "+r.status);return r.json();}).then(j=>{
+  PRACAS=(Array.isArray(j.pracas)?j.pracas:[]).filter(x=>Number.isFinite(x.la)&&Number.isFinite(x.lo));
+  TARIFA_BASE=j.tarifas&&typeof j.tarifas==="object"?j.tarifas:{};
+  PRACAS_INFO=`Praças: ${PRACAS.length} (ANTT de ${tOk(j.atualizado,20)})`;
+}).catch(()=>{ PRACAS=[]; PRACAS_INFO="Lista de praças não carregou: o pedágio não será somado sozinho."; });
 /* acha uma cidade escrita no fim da busca: "avante pneus salvador" → Salvador/BA */
 
 const CAPITAIS=new Set(["Salvador/BA","São Paulo/SP","Rio de Janeiro/RJ","Recife/PE","Fortaleza/CE","Belo Horizonte/MG","Maceió/AL","Aracaju/SE","João Pessoa/PB","Natal/RN","Vitória/ES","Curitiba/PR","Porto Alegre/RS","Goiânia/GO","Brasília/DF","Manaus/AM","Belém/PA","São Luís/MA","Teresina/PI","Florianópolis/SC","Cuiabá/MT","Campo Grande/MS"]);
@@ -249,6 +260,61 @@ function ponto(lado){
   return {nome:cd.nome,endereco:cd.endereco,cidadeTxt:cd.cidade,cid:cidade(cd.cidade),la:cd.la,lo:cd.lo};
 }
 
+/* ---------- pedágio pelas praças no caminho ---------- */
+function tarifaDe(id){ return S.ped.get(id)||(TARIFA_BASE[id]?{...TARIFA_BASE[id]}:null); }
+/* distância (m) de um ponto ao caminho e direção do caminho ali */
+function pertoDoCaminho(pontos,pr){
+  const k=111320*Math.cos(pr.la*Math.PI/180);
+  let melhor=Infinity,idx=-1;
+  for(let i=0;i<pontos.length-1;i++){
+    const a=pontos[i],b=pontos[i+1];
+    if(Math.abs(a[0]-pr.la)>0.05&&Math.abs(b[0]-pr.la)>0.05) continue;
+    if(Math.abs(a[1]-pr.lo)>0.05&&Math.abs(b[1]-pr.lo)>0.05) continue;
+    const ax=(a[1]-pr.lo)*k,ay=(a[0]-pr.la)*111320,bx=(b[1]-pr.lo)*k,by=(b[0]-pr.la)*111320;
+    const dx=bx-ax,dy=by-ay,L=dx*dx+dy*dy; let t=L?-(ax*dx+ay*dy)/L:0; t=Math.max(0,Math.min(1,t));
+    const d=Math.hypot(ax+t*dx,ay+t*dy); if(d<melhor){melhor=d;idx=i;}
+  }
+  if(idx<0) return null;
+  const i0=Math.max(0,idx-8),i1=Math.min(pontos.length-1,idx+9);
+  const hx=(pontos[i1][1]-pontos[i0][1])*k,hy=(pontos[i1][0]-pontos[i0][0])*111320;
+  return {dist:melhor,idx,hx,hy};
+}
+/* sentido do km: compara a direção do caminho com a praça vizinha da mesma rodovia */
+function sentidoKm(pr,h){
+  if(pr.km==null) return null;
+  const viz=PRACAS.filter(q=>q!==pr&&q.r===pr.r&&q.uf===pr.uf&&q.km!=null&&Math.abs(q.km-pr.km)>2).sort((a,b)=>Math.abs(a.km-pr.km)-Math.abs(b.km-pr.km))[0];
+  if(!viz) return null;
+  const k=111320*Math.cos(pr.la*Math.PI/180);
+  const vx=(viz.lo-pr.lo)*k*Math.sign(viz.km-pr.km),vy=(viz.la-pr.la)*111320*Math.sign(viz.km-pr.km);
+  const dot=vx*h.hx+vy*h.hy; if(Math.abs(dot)<1) return null;
+  return dot>0?"C":"D";
+}
+/* praças que o caminho cruza, na ordem da viagem */
+function pracasNoCaminho(pontos){
+  if(!Array.isArray(pontos)||pontos.length<2||!PRACAS.length) return [];
+  let mnLa=Infinity,mxLa=-Infinity,mnLo=Infinity,mxLo=-Infinity;
+  for(const [la,lo] of pontos){ if(la<mnLa)mnLa=la; if(la>mxLa)mxLa=la; if(lo<mnLo)mnLo=lo; if(lo>mxLo)mxLo=lo; }
+  const achou=[];
+  for(const pr of PRACAS){
+    if(pr.la<mnLa-0.05||pr.la>mxLa+0.05||pr.lo<mnLo-0.05||pr.lo>mxLo+0.05) continue;
+    /* coordenada arredondada pela concessionária (ex.: -22.93) é imprecisa: aceita até 1,5 km */
+    const grossa=[pr.la,pr.lo].every(v=>Math.abs(v*100-Math.round(v*100))<1e-6);
+    const m=pertoDoCaminho(pontos,pr); if(!m||m.dist>(grossa?1500:400)) continue;
+    let cobra=true,duvida=false;
+    if(pr.s==="C"||pr.s==="D"){ const sk=sentidoKm(pr,m); if(sk) cobra=sk===pr.s; else duvida=true; }
+    if(!cobra) continue;
+    achou.push({...pr,idx:m.idx,duvida});
+  }
+  /* cabines alternativas da mesma praça (ex.: Arujá Norte e Arujá Rodoanel, a menos de 3 km): o caminhão paga uma só */
+  const fica=[];
+  for(const x of achou.sort((a,b)=>a.idx-b.idx)){
+    const j=fica.findIndex(y=>y.c===x.c&&y.r===x.r&&Math.hypot(y.la-x.la,(y.lo-x.lo)*Math.cos(x.la*Math.PI/180))*111.32<3);
+    if(j<0){ fica.push(x); continue; }
+    if(!tarifaDe(fica[j].id)&&tarifaDe(x.id)) fica[j]=x;
+  }
+  return fica;
+}
+
 const fe={
   chips(){const p=S.par;$("chips").innerHTML=["Tabela A — composição veicular","Carga geral","5 eixos","CCD R$ "+virg(p.ccd)+"/km","CC "+BRL.format(p.cc),"Vigência "+p.vigencia].map(t=>"<span>"+esc(t)+"</span>").join("");},
   cds(){
@@ -263,6 +329,34 @@ const fe={
   },
   rotas(){
     $("rtTab").tBodies[0].innerHTML=S.rotas.map((r,i)=>`<tr data-i="${i}"><td><input data-k="origem" list="cidades" value="${esc(r.origem)}" aria-label="Origem"></td><td><input data-k="destino" list="cidades" value="${esc(r.destino)}" aria-label="Destino"></td><td class="n"><input class="n" data-k="km" inputmode="decimal" value="${esc(NUM.format(r.km))}" aria-label="Km"></td><td class="n"><input class="n" data-k="pedagio" inputmode="decimal" value="${esc(DIN.format(r.pedagio))}" aria-label="Pedágio"></td><td><input data-k="obs" value="${esc(r.obs)}" aria-label="Observação"></td><td><button class="btn x" type="button" data-del="${i}">Remover</button></td></tr>`).join("");
+  },
+  /* soma o pedágio de 5 eixos das praças do caminho e mostra a lista */
+  pedagioRota(pontos,o,d,soLista){
+    S.pedRota={pontos,o,d};
+    const box=$("pedLista"), lista=pracasNoCaminho(pontos);
+    const polo=x=>x&&x.cid&&/^(camacari|dias d'avila|candeias)\//.test(chave(x.cid.nome));
+    const itens=lista.map(x=>{const t=tarifaDe(x.id);return{...x,t,valor:t?+(t.carro*t.mult).toFixed(2):null};});
+    if(polo(o)||polo(d)) itens.push({id:"polo-camacari",c:"Tabela própria",p:"Acesso ao polo (BA-524 Candeias)",r:"BA-524",uf:"BA",t:{carro:7.68,mult:5,obs:"QualP"},valor:38.4});
+    const conhecidos=itens.filter(x=>x.valor!=null), faltam=itens.filter(x=>x.valor==null);
+    const total=+conhecidos.reduce((a,x)=>a+x.valor,0).toFixed(2);
+    S.pedCalc={total,faltam:faltam.length,n:itens.length,itens};
+    if(!itens.length){
+      box.innerHTML=`<div class="hint">Nenhuma praça de pedágio cadastrada neste caminho. ${esc(PRACAS_INFO)}. Se houver praça estadual, confira no QualP.</div>`;
+    } else {
+      box.innerHTML=`<details${faltam.length?" open":""}><summary><b>${itens.length} praça${itens.length>1?"s":""} no caminho</b> · ${BRL.format(total)} (5 eixos)${faltam.length?` · <span class="falta">faltam ${faltam.length} valor${faltam.length>1?"es":""}</span>`:""}</summary>
+        <table class="ptab"><thead><tr><th>Praça</th><th>Rodovia</th><th class="n">Carro</th><th class="n">5 eixos</th></tr></thead><tbody>
+        ${itens.map(x=>`<tr${x.valor==null?' class="sem"':""}><td>${esc(x.p)}<br><small class="hint">${esc(x.c)}${x.duvida?" · confira o sentido":""}</small></td><td>${esc(x.r)}/${esc(x.uf)}</td>
+          <td class="n">${x.id==="polo-camacari"?BRL.format(x.t.carro):`<input class="n pcarro" data-id="${esc(x.id)}" data-nome="${esc(x.p)}" inputmode="decimal" value="${x.t?esc(DIN.format(x.t.carro)):""}" placeholder="R$ carro" aria-label="Tarifa de carro em ${esc(x.p)}">`}</td>
+          <td class="n num">${x.valor!=null?BRL.format(x.valor):"—"}</td></tr>`).join("")}
+        </tbody></table>
+        <small class="hint">Digite a tarifa de <b>carro</b> de quem estiver faltando (veja no QualP) e aperte Enter: fica salva para todas as próximas cotações. 5 eixos = carro × 5. ${esc(PRACAS_INFO)}.</small></details>`;
+    }
+    if(soLista&&$("ped").dataset.manual==="1") return;
+    if($("ped").dataset.manual!=="1"&&itens.length&&!faltam.length){
+      $("ped").value=DIN.format(total); $("pedHint").textContent=`Somado pelas ${itens.length} praças do caminho.`; fe.calcular();
+    } else if(faltam.length){
+      $("pedHint").textContent=`Falta o valor de ${faltam.length} praça${faltam.length>1?"s":""}: preencha na lista abaixo.`;
+    }
   },
   /* mostra no seletor qual caminho o "Automático" escolheu */
   rotuloCaminho(o,d){
@@ -427,7 +521,9 @@ const mapa={
         $("kmHint").textContent=(via.length?"Pelo caminho fixado (TomTom)":"Pela rota de caminhão do TomTom")+viaTxt+`: ${NUM.format(km)} km.`;
         fe.calcular();
       }
-      await mapa.desenhar((f.geometry&&f.geometry.pontos)||[],ptO,ptD,via,o.nome,d.nome,manterZoom);
+      const pts=(f.geometry&&f.geometry.pontos)||[];
+      try{ await pracasPronto; fe.pedagioRota(pts,o,d,false); }catch(e){ console.warn("pedagio",e); }
+      await mapa.desenhar(pts,ptO,ptD,via,o.nome,d.nome,manterZoom);
     }catch(e){
       if(meu!==mapa.seqRota) return;
       if(!soMapa) $("kmHint").textContent="Km estimado pela distância entre as cidades. "+mapErrMsg(e);
@@ -454,7 +550,7 @@ const mapa={
     mapa.ajustar(via);
   },
   botoes(){ $("mapaDesfazer").disabled=!S.viaHist.length; $("mapaPadrao").disabled=!S.via; },
-  esconder(){ mapa.seqRota++; $("mapaBox").hidden=true; },
+  esconder(){ mapa.seqRota++; $("mapaBox").hidden=true; S.pedRota=null; S.pedCalc=null; $("pedLista").innerHTML=""; },
   /* Leaflet (biblioteca de mapa) carregada só quando precisa */
   carregarLeaflet(){
     if(window.L) return Promise.resolve(window.L);
@@ -493,6 +589,11 @@ const mapa={
       mk.on("dragend",()=>{ const p=mk.getLatLng(); const nv=via.map(x=>({...x})); nv[i]={nome:c.ajustado?c.nome:c.nome+" (movido)",la:+p.lat.toFixed(5),lo:+p.lng.toFixed(5),ajustado:true}; mapa.ajustar(nv); });
       mk.on("click",ev=>{ L.DomEvent.stopPropagation(ev); const nv=via.map(x=>({...x})); nv.splice(i,1); mapa.ajustar(nv); });
     });
+    for(const x of (S.pedCalc&&S.pedCalc.itens)||[]){
+      if(!Number.isFinite(x.la)) continue;
+      L.circleMarker([x.la,x.lo],{radius:5,color:"#fff",weight:1.5,fillColor:x.valor==null?"#dc2626":"#7c3aed",fillOpacity:1,interactive:true}).addTo(mapa.camada)
+        .bindTooltip(esc(x.p)+" — "+(x.valor!=null?BRL.format(x.valor):"sem valor"));
+    }
     if(!manterZoom) lf.fitBounds(pl.getBounds(),{padding:[20,20]});
     mapa.botoes();
     setTimeout(()=>lf.invalidateSize(),50);
@@ -511,6 +612,22 @@ mapa.busca($("cdBusca"),$("cdSug"),x=>{
   toast("CD adicionado na lista. Toque em Salvar endereços para gravar.");
 });
 $("kmRota").addEventListener("click",()=>{const o=ponto("o"),d=ponto("d");if(o&&d&&(o.la!=null||o.cid)&&(d.la!=null||d.cid)){$("km").dataset.manual="";mapa.rota(o,d,false);}else toast("Escolha coleta e entrega primeiro.");});
+$("pedLista").addEventListener("keydown",e=>{ if(e.key==="Enter"&&e.target.classList.contains("pcarro")){ e.preventDefault(); e.target.blur(); } });
+$("pedLista").addEventListener("change",async e=>{
+  const inp=e.target; if(!inp.classList.contains("pcarro")) return;
+  const id=inp.dataset.id, txt=inp.value.trim();
+  if(txt===""){ return; }
+  const v=lerNum(txt);
+  if(!(v>=0&&v<200)){ inp.classList.add("bad"); toast("Tarifa inválida: use o valor de carro, ex.: 12,30"); return; }
+  inp.classList.remove("bad"); inp.disabled=true;
+  try{
+    await api.salvarDoc("pedagios/"+id,{carro:+v.toFixed(2),mult:5,obs:"Informado na cotação: "+tOk(inp.dataset.nome,80),por:(S.user&&S.user.email)||"",em:new Date().toISOString()});
+    S.ped.set(id,{carro:+v.toFixed(2),mult:5});
+    $("ped").dataset.manual="";
+    if(S.pedRota) fe.pedagioRota(S.pedRota.pontos,S.pedRota.o,S.pedRota.d,false);
+    toast("Tarifa salva: vale para as próximas cotações.");
+  }catch(err){ toast(dbErrMsg(err)); inp.disabled=false; }
+});
 $("mapaDesfazer").addEventListener("click",()=>{
   const o=ponto("o"),d=ponto("d"); if(!o||!d||!S.viaHist.length) return;
   S.via=S.viaHist.pop(); $("km").dataset.manual=""; mapa.botoes(); mapa.rota(o,d,false,true);
@@ -588,6 +705,7 @@ async function baixarPlanilha(){
     add(S.cds.map(c=>({"Nome":c.nome,"Endereço":c.endereco,"Cidade/UF":c.cidade,"Latitude":c.la??"","Longitude":c.lo??""})),"Endereços");
     add(S.rotas.map(r=>({"Origem":r.origem,"Destino":r.destino,"Km":r.km,"Pedágio 5 eixos":r.pedagio,"Observação":r.obs})),"Rotas");
     add(S.tab.map(t=>{const pi=piso(t.km,false).total;return{"Rota":t.rota,"Km":t.km,"Frete da tabela":t.frete,"Pedágio":t.pedagio,"Piso ANTT":+pi.toFixed(2),"Mínimo Transccema":+((pi+t.pedagio)/S.par.divisor).toFixed(2),"Folga s/ piso":pi?+((t.frete-pi)/pi).toFixed(4):""}}),"Conferência");
+    add(PRACAS.map(p=>{const t=tarifaDe(p.id);return{"Concessionária":p.c,"Praça":p.p,"Rodovia":p.r,"UF":p.uf,"Km":p.km??"","Sentido":p.s,"Tarifa carro":t?t.carro:"","5 eixos":t?+(t.carro*t.mult).toFixed(2):"","Observação":t?(t.obs||""):"sem valor","Latitude":p.la,"Longitude":p.lo,"Fonte":p.fonte}}),"Pedágios");
     add([{"CCD R$/km":S.par.ccd,"CC R$":S.par.cc,"Fator retorno":S.par.fatorRetorno,"Divisor PIS/COFINS":S.par.divisor,"Ad valorem %":S.par.adValorem*100,"Vigência":S.par.vigencia}],"Parâmetros");
     const buf=XLSX.write(wb,{bookType:"xlsx",type:"array"});
     const url=URL.createObjectURL(new Blob([buf],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));
