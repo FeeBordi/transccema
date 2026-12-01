@@ -34,7 +34,7 @@ const PADRAO = {
   ]
 };
 const copia=a=>a.map(x=>({...x}));
-const S={db:null,user:null,pt:{o:null,d:null},par:{...PADRAO.parametros},cds:copia(PADRAO.cds),rotas:copia(PADRAO.rotas),tab:copia(PADRAO.tabelaFrete),hist:[],last:null};
+const S={db:null,user:null,pt:{o:null,d:null},par:{...PADRAO.parametros},cds:copia(PADRAO.cds),rotas:copia(PADRAO.rotas),tab:copia(PADRAO.tabelaFrete),hist:[],last:null,via:null,viaHist:[]};
 const subs=[];
 
 function dbErrMsg(e){
@@ -80,7 +80,7 @@ const api={
       fe.cds();
     },falha));
     subs.push(db.collection("rotas").orderBy("ordem").onSnapshot(q=>{
-      if(!q.empty) S.rotas=q.docs.map(x=>{const d=x.data()||{};return{id:x.id,origem:tOk(d.origem,80),destino:tOk(d.destino,80),km:nOk(d.km,0),pedagio:nOk(d.pedagio,0),obs:tOk(d.obs,200)}});
+      if(!q.empty) S.rotas=q.docs.map(x=>{const d=x.data()||{};return{id:x.id,origem:tOk(d.origem,80),destino:tOk(d.destino,80),km:nOk(d.km,0),pedagio:nOk(d.pedagio,0),obs:tOk(d.obs,200),via:viaOk(d.via)}});
       fe.rotas(); fe.preencherRota(false);
     },falha));
     subs.push(db.collection("tabelaFrete").orderBy("ordem").onSnapshot(q=>{
@@ -183,6 +183,17 @@ function pontosVia(o,d,cam){
   const dentro=lista.filter(c=>c.la>min&&c.la<max);
   return la1<la2?dentro:dentro.reverse();
 }
+/* pontos de passagem salvos no banco: só aceita lista válida */
+function viaOk(v){
+  if(!Array.isArray(v)) return null;
+  const l=v.slice(0,25).map(p=>({nome:tOk(p&&p.nome,60)||"Ponto ajustado",la:+(p&&p.la),lo:+(p&&p.lo)})).filter(p=>Number.isFinite(p.la)&&Number.isFinite(p.lo)&&Math.abs(p.la)<=90&&Math.abs(p.lo)<=180);
+  return l.length?l:null;
+}
+/* caminho que vale agora: o ajustado no mapa, o salvo na rota cadastrada ou o padrão */
+function viaAtual(o,d){
+  if(S.via) return S.via;
+  return pontosVia(o,d,caminhoAtual(o,d));
+}
 function sugerirPedagio(o,d,cam){
   const polo=x=>/^(camacari|dias d'avila|candeias)\//.test(chave(x.nome));
   const extra=(polo(o)||polo(d))?38.4:0;
@@ -237,6 +248,8 @@ const fe={
   preencherRota(forcar){
     if(!forcar && ($("km").dataset.manual==="1"||$("ped").dataset.manual==="1")){ fe.calcular(); return; }
     const o=ponto("o"),d=ponto("d"); $("km").dataset.manual=""; $("ped").dataset.manual="";
+    const par=o&&d?[o.cid&&o.cid.nome,o.la,o.lo,d.cid&&d.cid.nome,d.la,d.lo].join("|"):"";
+    if(forcar||S.viaPar!==par){ S.via=null; S.viaHist=[]; S.viaPar=par; }
     if(!o||!d||!o.cid||!d.cid){
       $("km").value=""; $("ped").value="";
       $("kmHint").textContent=(o&&o.cidadeTxt&&!o.cid)||(d&&d.cidadeTxt&&!d.cid)?"Cidade não reconhecida: escolha da lista (Cidade/UF) ou digite o km.":"Escolha coleta e entrega.";
@@ -245,6 +258,7 @@ const fe={
     const rt=acharRota(o.cid.nome,d.cid.nome);
     const cam=caminhoAtual(o,d); fe.rotuloCaminho(o,d);
     const podeRota=tomtom.configurado(); $("kmRota").hidden=!podeRota;
+    if(rt&&rt.via&&!S.via){ const mesmo=chave(rt.origem)===chave(o.cid.nome); S.via=(mesmo?rt.via:[...rt.via].reverse()).map(p=>({...p})); }
     if(rt){
       $("km").value=NUM.format(rt.km); $("ped").value=DIN.format(rt.pedagio); $("kmHint").textContent="Da rota cadastrada."+(rt.obs?" "+rt.obs+".":""); $("pedHint").textContent="Da rota cadastrada.";
       if(podeRota) mapa.rota(o,d,true);
@@ -264,7 +278,7 @@ const fe={
     const gm=$("gmaps"),txt=x=>x?[x.endereco,x.cid?x.cid.nome:x.cidadeTxt].filter(Boolean).join(", ")+", Brasil":"";
     $("qualp").style.display=(o&&d&&(o.cid||o.cidadeTxt)&&(d.cid||d.cidadeTxt))?"block":"none";
     if(o&&d&&(o.cid||o.cidadeTxt)&&(d.cid||d.cidadeTxt)){
-      const via=pontosVia(o,d,caminhoAtual(o,d)).map(c=>c.la+","+c.lo).join("|");
+      const via=viaAtual(o,d).map(c=>c.la+","+c.lo).join("|");
       gm.href="https://www.google.com/maps/dir/?api=1&travelmode=driving&origin="+encodeURIComponent(txt(o))+"&destination="+encodeURIComponent(txt(d))+(via?"&waypoints="+encodeURIComponent(via):"");
       gm.style.display="block";
     }else gm.style.display="none";
@@ -294,7 +308,7 @@ const fe={
       `<div class="tot"><span>Frete mínimo Transccema</span><span class="num">${BRL.format(r.total)}</span></div>`].join("");
     const sit=situacao(of,r.pi.total,r.total);
     $("cmp").innerHTML=`<div><span>Piso ANTT (limite do CIOT)</span><b>${BRL.format(r.pi.total)}</b></div>`+(sit?`<div class="${sit.cls}"><span>Oferecido ${BRL.format(of)} · ${esc(sit.txt)}</span><b>${PCT((of-r.total)/r.total)}</b><span>vs. mínimo Transccema · ${PCT((of-r.pi.total)/r.pi.total)} vs. piso</span></div>`:"");
-    S.last={criadoEm:new Date().toISOString(),coleta:o.nome,coletaEndereco:o.endereco,coletaCidade:oc,entrega:d.nome,entregaEndereco:d.endereco,entregaCidade:dc,kmFonte:$("kmHint").textContent.slice(0,120),caminho:(CAMINHOS[caminhoAtual(o,d)]||CAMINHOS.livre).nome,km,retornoVazio:ret,piso:+r.pi.total.toFixed(2),pedagio:+ped.toFixed(2),comImpostos:+r.imp.toFixed(2),valorNF:+nf.toFixed(2),adValorem:+r.adv.toFixed(2),freteMinimo:+r.total.toFixed(2),oferecido:+of.toFixed(2),situacao:sit?sit.txt:"",ccd:p.ccd,cc:p.cc,divisor:p.divisor,percAdValorem:p.adValorem};
+    S.last={criadoEm:new Date().toISOString(),coleta:o.nome,coletaEndereco:o.endereco,coletaCidade:oc,entrega:d.nome,entregaEndereco:d.endereco,entregaCidade:dc,kmFonte:$("kmHint").textContent.slice(0,120),caminho:S.via?"Ajustado no mapa: "+S.via.map(p=>p.nome).join(" → ").slice(0,300):(CAMINHOS[caminhoAtual(o,d)]||CAMINHOS.livre).nome,km,retornoVazio:ret,piso:+r.pi.total.toFixed(2),pedagio:+ped.toFixed(2),comImpostos:+r.imp.toFixed(2),valorNF:+nf.toFixed(2),adValorem:+r.adv.toFixed(2),freteMinimo:+r.total.toFixed(2),oferecido:+of.toFixed(2),situacao:sit?sit.txt:"",ccd:p.ccd,cc:p.cc,divisor:p.divisor,percAdValorem:p.adValorem};
   },
   conferencia(){
     const L=S.tab.map(t=>{const pi=piso(t.km,false).total,min=(pi+t.pedagio)/S.par.divisor;return{...t,pi,min,folga:t.km>0&&pi>0?(t.frete-pi)/pi:0,sit:situacao(t.frete,pi,min)}});
@@ -362,11 +376,12 @@ const mapa={
   },
   seqRota:0,
   /* soMapa=true: rota cadastrada manda no km; o TomTom só desenha o caminho */
-  async rota(o,d,soMapa){
+  async rota(o,d,soMapa,manterZoom){
     const meu=++mapa.seqRota;
     const ptO={la:o.la??(o.cid&&o.cid.la),lo:o.lo??(o.cid&&o.cid.lo)}, ptD={la:d.la??(d.cid&&d.cid.la),lo:d.lo??(d.cid&&d.cid.lo)};
     if(![ptO.la,ptO.lo,ptD.la,ptD.lo].every(Number.isFinite)){ mapa.esconder(); return; }
-    const cam=caminhoAtual(o,d), via=pontosVia(o,d,cam);
+    const cam=caminhoAtual(o,d), via=viaAtual(o,d);
+    const ajustado=!!S.via, nomeCam=ajustado?"Caminho ajustado no mapa":CAMINHOS[cam].nome;
     const viaTxt=via.length?" via "+via.map(c=>c.nome).join(" → "):"";
     if(!soMapa) $("kmHint").textContent="Calculando a rota no TomTom…";
     $("mapaVia").textContent="Calculando o caminho…"; $("mapaBox").hidden=false;
@@ -377,21 +392,40 @@ const mapa={
       const f=Array.isArray(p.features)?p.features[0]:null,sm=f&&f.properties&&f.properties.summary;
       const m=sm&&Number(sm.lengthInMeters); if(!(m>0)) throw {code:"rota"};
       const km=Math.round(m/1000),h=Number(sm.travelTimeInSeconds)/3600;
-      const resumo=`${CAMINHOS[cam].nome}${viaTxt}: ${NUM.format(km)} km${h>0?", cerca de "+NUM.format(Math.round(h))+" h rodando":""} (TomTom, caminhão 5 eixos).`;
+      const resumo=`${nomeCam}${viaTxt}: ${NUM.format(km)} km${h>0?", cerca de "+NUM.format(Math.round(h))+" h rodando":""} (TomTom, caminhão 5 eixos).`;
       $("mapaVia").textContent=resumo;
       if(!soMapa&&$("km").dataset.manual!=="1"){
         $("km").value=NUM.format(km);
         $("kmHint").textContent="Pela rota de caminhão do TomTom"+viaTxt+`: ${NUM.format(km)} km.`;
         fe.calcular();
       }
-      await mapa.desenhar((f.geometry&&f.geometry.pontos)||[],ptO,ptD,via,o.nome,d.nome);
+      await mapa.desenhar((f.geometry&&f.geometry.pontos)||[],ptO,ptD,via,o.nome,d.nome,manterZoom);
     }catch(e){
       if(meu!==mapa.seqRota) return;
       if(!soMapa) $("kmHint").textContent="Km estimado pela distância entre as cidades. "+mapErrMsg(e);
       $("mapaVia").textContent="Não deu para traçar o caminho: "+mapErrMsg(e);
-      if(mapa.lf){ mapa.lf.remove(); mapa.lf=null; }
+      if(!manterZoom&&mapa.lf){ mapa.lf.remove(); mapa.lf=null; }
     }
   },
+  /* ajuste do caminho no mapa (igual ao QualP): arrastar, clicar para incluir, clicar no ponto para tirar */
+  ajustar(novaVia){
+    const o=ponto("o"),d=ponto("d"); if(!o||!d) return;
+    S.viaHist.push(S.via?S.via.map(p=>({...p})):null); if(S.viaHist.length>30) S.viaHist.shift();
+    S.via=novaVia.slice(0,25);
+    $("km").dataset.manual=""; $("pedHint").textContent="Caminho mudou: confira o pedágio no QualP.";
+    mapa.botoes(); mapa.rota(o,d,false,true);
+  },
+  incluir(la,lo){
+    const o=ponto("o"),d=ponto("d"); if(!o||!d) return;
+    const via=viaAtual(o,d).map(p=>({...p}));
+    const A={la:o.la??o.cid.la,lo:o.lo??o.cid.lo},B={la:d.la??d.cid.la,lo:d.lo??d.cid.lo};
+    const pts=[A,...via,B],dist=(p,q)=>Math.hypot(p.la-q.la,(p.lo-q.lo)*Math.cos(p.la*Math.PI/180));
+    let melhor=0,custo=Infinity;
+    for(let i=0;i<pts.length-1;i++){ const c=dist(pts[i],{la,lo})+dist({la,lo},pts[i+1])-dist(pts[i],pts[i+1]); if(c<custo){custo=c;melhor=i;} }
+    via.splice(melhor,0,{nome:"Ponto ajustado",la:+la.toFixed(5),lo:+lo.toFixed(5)});
+    mapa.ajustar(via);
+  },
+  botoes(){ $("mapaDesfazer").disabled=!S.viaHist.length; $("mapaPadrao").disabled=!S.via; },
   esconder(){ mapa.seqRota++; $("mapaBox").hidden=true; },
   /* Leaflet (biblioteca de mapa) carregada só quando precisa */
   carregarLeaflet(){
@@ -406,19 +440,33 @@ const mapa={
     });
     return mapa._lp;
   },
-  async desenhar(pontos,ptO,ptD,via,nomeO,nomeD){
+  async desenhar(pontos,ptO,ptD,via,nomeO,nomeD,manterZoom){
     let L;
     try{ L=await mapa.carregarLeaflet(); }catch(_){ $("mapaVia").textContent+=" (Mapa não carregou: sem conexão com o servidor do mapa.)"; return; }
-    if(mapa.lf){ mapa.lf.remove(); mapa.lf=null; }
-    const lf=L.map($("mapaRota"),{scrollWheelZoom:false,attributionControl:true}); mapa.lf=lf;
-    L.tileLayer(tomtom.urlMapa(),{maxZoom:18,attribution:"© TomTom"}).addTo(lf);
+    if(!manterZoom&&mapa.lf){ mapa.lf.remove(); mapa.lf=null; }
+    let lf=mapa.lf;
+    if(!lf){
+      lf=L.map($("mapaRota"),{scrollWheelZoom:true,attributionControl:true,doubleClickZoom:false}); mapa.lf=lf;
+      L.tileLayer(tomtom.urlMapa(),{maxZoom:18,attribution:"© TomTom"}).addTo(lf);
+      mapa.camada=L.layerGroup().addTo(lf);
+      lf.on("click",e=>mapa.incluir(e.latlng.lat,e.latlng.lng));
+    }
+    mapa.camada.clearLayers();
     const linha=pontos.length>1?pontos:[[ptO.la,ptO.lo],[ptD.la,ptD.lo]];
-    const pl=L.polyline(linha,{color:"#1f3a8a",weight:5,opacity:.85}).addTo(lf);
-    const bola=(lat,lon,cor,txt)=>L.circleMarker([lat,lon],{radius:7,color:"#fff",weight:2,fillColor:cor,fillOpacity:1}).addTo(lf).bindTooltip(esc(txt));
+    const pl=L.polyline(linha,{color:"#1f3a8a",weight:6,opacity:.85}).addTo(mapa.camada);
+    pl.bindTooltip("Clique para a rota passar por aqui",{sticky:true});
+    const bola=(lat,lon,cor,txt)=>L.circleMarker([lat,lon],{radius:8,color:"#fff",weight:2,fillColor:cor,fillOpacity:1}).addTo(mapa.camada).bindTooltip(esc(txt));
     bola(ptO.la,ptO.lo,"#16a34a","Coleta: "+nomeO);
     bola(ptD.la,ptD.lo,"#dc2626","Entrega: "+nomeD);
-    via.forEach(c=>bola(c.la,c.lo,"#f59e0b","Passa por "+c.nome));
-    lf.fitBounds(pl.getBounds(),{padding:[20,20]});
+    via.forEach((c,i)=>{
+      const ic=L.divIcon({className:"pto-via",html:`<span>${i+1}</span>`,iconSize:[24,24],iconAnchor:[12,12]});
+      const mk=L.marker([c.la,c.lo],{icon:ic,draggable:true,autoPan:true}).addTo(mapa.camada);
+      mk.bindTooltip(esc(c.nome)+"<br><small>Arraste para mudar · clique para tirar</small>");
+      mk.on("dragend",()=>{ const p=mk.getLatLng(); const nv=via.map(x=>({...x})); nv[i]={nome:"Ponto ajustado",la:+p.lat.toFixed(5),lo:+p.lng.toFixed(5)}; mapa.ajustar(nv); });
+      mk.on("click",ev=>{ L.DomEvent.stopPropagation(ev); const nv=via.map(x=>({...x})); nv.splice(i,1); mapa.ajustar(nv); });
+    });
+    if(!manterZoom) lf.fitBounds(pl.getBounds(),{padding:[20,20]});
+    mapa.botoes();
     setTimeout(()=>lf.invalidateSize(),50);
   }
 };
@@ -435,8 +483,17 @@ mapa.busca($("cdBusca"),$("cdSug"),x=>{
   toast("CD adicionado na lista. Toque em Salvar endereços para gravar.");
 });
 $("kmRota").addEventListener("click",()=>{const o=ponto("o"),d=ponto("d");if(o&&d&&(o.la!=null||o.cid)&&(d.la!=null||d.cid)){$("km").dataset.manual="";mapa.rota(o,d,false);}else toast("Escolha coleta e entrega primeiro.");});
+$("mapaDesfazer").addEventListener("click",()=>{
+  const o=ponto("o"),d=ponto("d"); if(!o||!d||!S.viaHist.length) return;
+  S.via=S.viaHist.pop(); $("km").dataset.manual=""; mapa.botoes(); mapa.rota(o,d,false,true);
+});
+$("mapaPadrao").addEventListener("click",()=>{
+  const o=ponto("o"),d=ponto("d"); if(!o||!d) return;
+  S.viaHist.push(S.via); S.via=null; $("km").dataset.manual=""; mapa.botoes(); mapa.rota(o,d,false,false);
+});
 $("caminho").addEventListener("change",()=>{
   const o=ponto("o"),d=ponto("d"); if(!o||!d||!o.cid||!d.cid){fe.calcular();return;}
+  S.via=null; S.viaHist=[];
   $("km").dataset.manual=""; $("ped").dataset.manual="";
   const sg=sugerirPedagio(o.cid,d.cid,caminhoAtual(o,d));
   if(sg){ $("ped").value=DIN.format(sg.valor); $("pedHint").textContent=sg.txt; } else { $("ped").value=""; $("pedHint").textContent="Caminho fora da tabela de pedágio: confira no QualP e informe o valor."; }
@@ -471,17 +528,21 @@ $("bCopy").addEventListener("click",async()=>{
 });
 $("bSave").addEventListener("click",async e=>{
   const c=S.last; if(!c){toast("Complete a cotação antes de salvar.");return;}
+  const viaSalvar=S.via?S.via.map(p=>({...p})):null;
   const b=e.currentTarget; b.disabled=true;
   try{
     await api.salvarDoc("cotacoes/"+uid(),{...c,criadoEm:new Date().toISOString()});
     let msg="Cotação salva no histórico.";
     if($("guardaRota").checked&&cidade(c.coletaCidade)&&cidade(c.entregaCidade)){
       const ex=acharRota(c.coletaCidade,c.entregaCidade);
-      const nova={id:ex?ex.id:uid(),origem:c.coletaCidade,destino:c.entregaCidade,km:c.km,pedagio:c.pedagio,obs:ex?ex.obs:"Salva pela cotação"};
-      if(!ex||ex.km!==nova.km||ex.pedagio!==nova.pedagio){
+      const nova={id:ex?ex.id:uid(),origem:c.coletaCidade,destino:c.entregaCidade,km:c.km,pedagio:c.pedagio,obs:ex?ex.obs:"Salva pela cotação",via:viaSalvar||(ex&&ex.via)||null};
+      if(ex&&viaSalvar&&chave(ex.origem)!==chave(c.coletaCidade)){ nova.origem=c.coletaCidade; nova.destino=c.entregaCidade; }
+      const mudouVia=JSON.stringify((ex&&ex.via)||null)!==JSON.stringify(nova.via);
+      if(!ex||ex.km!==nova.km||ex.pedagio!==nova.pedagio||mudouVia){
         const idx=ex?S.rotas.indexOf(ex):S.rotas.length;
         const {id,...resto}=nova; await api.salvarDoc("rotas/"+id,{...resto,ordem:idx});
-        msg+=ex?" Rota atualizada.":" Rota guardada para as próximas.";
+        if(ex) Object.assign(ex,nova); else S.rotas.push(nova);
+        msg+=ex?" Rota atualizada"+(mudouVia?" com o caminho do mapa.":"."):" Rota guardada para as próximas"+(nova.via?" com o caminho do mapa.":".");
       }
     }
     toast(msg);

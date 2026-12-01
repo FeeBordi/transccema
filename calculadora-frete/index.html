@@ -113,7 +113,11 @@ h2{font-size:20px;margin:24px 0 10px}
 <style>
 #mapaBox{display:grid;gap:6px}
 #mapaRota{height:340px;border-radius:10px;border:1px solid var(--line,#2a3350);overflow:hidden;background:#dfe6ef}
-@media (max-width:600px){#mapaRota{height:260px}}
+#mapaRota{height:440px}
+@media (max-width:600px){#mapaRota{height:300px}}
+.mapa-acoes{display:flex;gap:8px;flex-wrap:wrap}
+.mapa-acoes .btn{flex:1;min-width:160px}
+.pto-via span{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:#f59e0b;border:2px solid #fff;color:#111;font:700 12px/1 Inter,sans-serif;box-shadow:0 1px 4px rgba(0,0,0,.4);cursor:grab}
 </style>
 </head>
 <body>
@@ -165,7 +169,12 @@ h2{font-size:20px;margin:24px 0 10px}
           <label>Distância (km)<input id="km" inputmode="decimal" autocomplete="off"><small id="kmHint">Escolha coleta e entrega.</small><button type="button" class="linkbtn" id="kmRota" hidden>Calcular pela rota (TomTom)</button></label>
           <label>Pedágio 5 eixos (R$)<input id="ped" inputmode="decimal" autocomplete="off"><small id="pedHint">&nbsp;</small></label>
         </div>
-        <div id="mapaBox" hidden><div id="mapaRota" role="img" aria-label="Mapa da rota"></div><small class="hint" id="mapaVia"></small></div>
+        <div id="mapaBox" hidden>
+          <div class="hint">Está errado? <b>Arraste</b> os pontos laranja, <b>clique na linha ou no mapa</b> para a rota passar por ali, e <b>clique num ponto laranja</b> para tirar. Ao salvar a cotação, o caminho ajustado fica guardado para essa rota.</div>
+          <div id="mapaRota" role="application" aria-label="Mapa da rota"></div>
+          <small class="hint" id="mapaVia"></small>
+          <div class="mapa-acoes"><button type="button" class="btn l" id="mapaDesfazer" disabled>Desfazer ajuste</button><button type="button" class="btn l" id="mapaPadrao" disabled>Voltar ao caminho padrão</button></div>
+        </div>
         <a class="btn" id="qualp" href="https://qualp.com.br/" target="_blank" rel="noopener" style="display:none;background:#e8471c;text-align:center;text-decoration:none">Ver rota e pedágio no QualP (5 eixos) ↗</a>
         <div class="hint" id="qualpInfo" hidden></div>
         <a class="btn l" id="gmaps" href="https://www.google.com/maps" target="_blank" rel="noopener" style="text-align:center;text-decoration:none;display:none">Conferir rota e km no Google Maps ↗</a>
