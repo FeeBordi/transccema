@@ -150,7 +150,10 @@ const NE=["BA","SE","AL","PE","PB","RN"];
 /* Caminhos que a Transccema faz de verdade. "via" vai de SP para o Nordeste (sul → norte). */
 const CAMINHOS={
   principal:{nome:"Rota principal — Dutra + BR-393 + Rio-Bahia",via:[
-    {nome:"Dutra (Arujá)",la:-23.4166,lo:-46.3610,sp:true},
+    {nome:"Dom Pedro I (Campinas)",la:-22.8917,lo:-47.0097,grupo:"interior"},
+    {nome:"Dom Pedro I (Atibaia)",la:-23.0988,lo:-46.5508,grupo:"interior"},
+    {nome:"Dom Pedro I (Igaratá)",la:-23.1966,lo:-46.1846,grupo:"interior"},
+    {nome:"Dutra (Arujá)",la:-23.4166,lo:-46.3610,grupo:"capital"},
     {nome:"Dutra (São José dos Campos)",la:-23.1888,lo:-45.8585,sp:true},
     {nome:"Dutra (Resende)",la:-22.4648,lo:-44.4887},
     {nome:"Dutra (Volta Redonda)",la:-22.5899,lo:-44.0815},
@@ -190,11 +193,15 @@ function pontosVia(o,d,cam){
   const ini=lista[0], fim=lista[lista.length-1];
   const aEhSul=dist(A,ini)+dist(B,fim)<=dist(B,ini)+dist(A,fim);
   const sul=aEhSul?A:B, norte=aEhSul?B:A;
-  /* saindo de qualquer cidade de SP (capital ou interior), vai pelo Rodoanel/Dutra */
+  /* Saindo de SP o caminhão sempre pega a Dutra:
+     - Grande SP / litoral / Sorocaba: Rodoanel → Dutra (Arujá)
+     - Interior ao norte (Campinas, Cosmópolis, Jundiaí…): Dom Pedro I → Dutra em Jacareí */
   const lado=aEhSul?o:d, sulSP=!!(lado.cid&&lado.cid.uf==="SP");
+  const regiao=!sulSP?"":(sul.la< -23.25?"capital":(sul.lo< -46.4?"interior":"vale"));
   const ficam=[]; let ultimo=sul;
   for(const c of lista){
-    const forca=sulSP&&c.sp&&dist(c,sul)>0.05;
+    if(c.grupo){ if(c.grupo===regiao&&dist(c,sul)>0.05){ ficam.push(c); ultimo=c; } continue; }
+    const forca=sulSP&&c.sp&&dist(c,sul)>0.05&&regiao!=="vale";
     if(forca||(dist(c,norte)<dist(ultimo,norte)-0.02&&dist(c,norte)>0.05)){ ficam.push(c); ultimo=c; }
   }
   return aEhSul?ficam:ficam.reverse();
@@ -214,7 +221,10 @@ function sugerirPedagio(o,d,cam){
   const polo=x=>/^(camacari|dias d'avila|candeias)\//.test(chave(x.nome));
   const extra=(polo(o)||polo(d))?38.4:0;
   if(cam==="bauducco"&&((ehExtrema(o)&&ehNE(d))||(ehExtrema(d)&&ehNE(o)))) return {valor:399.5+extra,txt:"Rota Bauducco: Fernão Dias + BR-381 (João Monlevade) + BR-116. Valor do QualP, 5 eixos."};
-  if(cam==="principal"&&((ehSP(o)&&ehNE(d))||(ehSP(d)&&ehNE(o)))) return {valor:662.5+extra,txt:"Rota principal: Dutra (Arujá, Resende, Volta Redonda) + BR-393 (Sapucaia) + Rio-Bahia (Gov. Valadares, Vitória da Conquista). Valor do QualP, 5 eixos."};
+  if(cam==="principal"&&((ehSP(o)&&ehNE(d))||(ehSP(d)&&ehNE(o)))){
+    const sp=ehSP(o)?o:d, interior=sp.la>=-23.25&&sp.lo< -46.4;
+    return {valor:662.5+extra,txt:"Rota principal: Dutra (Resende, Volta Redonda) + BR-393 (Sapucaia) + Rio-Bahia (Gov. Valadares, Vitória da Conquista). Valor do QualP saindo de São Paulo, 5 eixos."+(interior?" Saindo do interior pela Dom Pedro I o pedágio muda: confira no QualP.":"")};
+  }
   return null;
 }
 function acharRota(oNome,dNome){
@@ -404,16 +414,17 @@ const mapa={
     try{
       /* pontos fixos (postos, rodovias): raio de 500 m; pontos ajustados à mão: raio de 2 km, para não fazer laço */
       const locs=[[ptO.lo,ptO.la],...via.map(c=>[c.lo,c.la,c.ajustado?2000:500]),[ptD.lo,ptD.la]];
-      const p=await mapa.chamar("tomtom-routing",{locations:locs});
+      /* com caminho fixado, a distância é medida como no QualP/Google (o TomTom de caminhão faz desvios de cidade que o nosso caminhão não faz) */
+      const p=await mapa.chamar("tomtom-routing",{locations:locs,modo:via.length?"car":"truck"});
       if(meu!==mapa.seqRota) return;
       const f=Array.isArray(p.features)?p.features[0]:null,sm=f&&f.properties&&f.properties.summary;
       const m=sm&&Number(sm.lengthInMeters); if(!(m>0)) throw {code:"rota"};
-      const km=Math.round(m/1000),h=Number(sm.travelTimeInSeconds)/3600;
-      const resumo=`${nomeCam}${viaTxt}: ${NUM.format(km)} km${h>0?", cerca de "+NUM.format(Math.round(h))+" h rodando":""} (TomTom, caminhão 5 eixos).`;
+      const km=Math.round(m/1000),h=via.length?km/60:Number(sm.travelTimeInSeconds)/3600;
+      const resumo=`${nomeCam}${viaTxt}: ${NUM.format(km)} km${h>0?", cerca de "+NUM.format(Math.round(h))+" h rodando":""} (${via.length?"TomTom pelo caminho fixado; tempo a 60 km/h":"TomTom, caminhão 5 eixos"}).`;
       $("mapaVia").textContent=resumo;
       if(!soMapa&&$("km").dataset.manual!=="1"){
         $("km").value=NUM.format(km);
-        $("kmHint").textContent="Pela rota de caminhão do TomTom"+viaTxt+`: ${NUM.format(km)} km.`;
+        $("kmHint").textContent=(via.length?"Pelo caminho fixado (TomTom)":"Pela rota de caminhão do TomTom")+viaTxt+`: ${NUM.format(km)} km.`;
         fe.calcular();
       }
       await mapa.desenhar((f.geometry&&f.geometry.pontos)||[],ptO,ptD,via,o.nome,d.nome,manterZoom);

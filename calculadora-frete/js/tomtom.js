@@ -69,12 +69,15 @@ async function rota(input) {
   const ult = input.locations.length - 1;
   const pts = input.locations.map(([lon, lat, raio], i) =>
     (i > 0 && i < ult && raio > 0) ? `circle(${lat},${lon},${Math.round(raio)})` : `${lat},${lon}`).join(":");
-  const p = new URLSearchParams({
-    key: TOMTOM_KEY, travelMode: "truck", routeType: "fastest", traffic: "false",
-    vehicleCommercial: "true", vehicleNumberOfAxles: String(VEICULO.eixos),
-    vehicleWeight: String(VEICULO.pesoKg), vehicleHeight: String(VEICULO.alturaM),
-    vehicleWidth: String(VEICULO.larguraM), vehicleLength: String(VEICULO.comprimentoM)
-  });
+  const p = new URLSearchParams({ key: TOMTOM_KEY, routeType: "fastest", traffic: "false" });
+  if (input.modo === "car") {
+    p.set("travelMode", "car");
+  } else {
+    p.set("travelMode", "truck"); p.set("vehicleCommercial", "true");
+    p.set("vehicleNumberOfAxles", String(VEICULO.eixos)); p.set("vehicleWeight", String(VEICULO.pesoKg));
+    p.set("vehicleHeight", String(VEICULO.alturaM)); p.set("vehicleWidth", String(VEICULO.larguraM));
+    p.set("vehicleLength", String(VEICULO.comprimentoM));
+  }
   const j = await pedir(`https://api.tomtom.com/routing/1/calculateRoute/${pts}/json?${p}`);
   const r = Array.isArray(j.routes) ? j.routes[0] : null;
   if (!r || !r.summary) throw { code: "rota" };
