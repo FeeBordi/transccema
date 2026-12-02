@@ -1860,10 +1860,15 @@ function getInfoPlaca(placa) {
 window.addEventListener('DOMContentLoaded', function() {
   var dl = document.createElement('datalist');
   dl.id = 'placas-list';
+  // A lista PLACAS_VALIDAS e redefinida mais abaixo no formato {p, t}.
+  // Aceita os dois formatos ({placa, tipo} e {p, t}), senao as opcoes saem "undefined"
+  // e a busca de placa (ex.: Saida Rapida) nao mostra nada.
   PLACAS_VALIDAS.forEach(function(p) {
+    var placa = p && (p.placa || p.p);
+    if (!placa) return;
     var opt = document.createElement('option');
-    opt.value = p.placa;
-    opt.label = p.tipo;
+    opt.value = placa;
+    opt.label = p.tipo || p.t || '';
     dl.appendChild(opt);
   });
   document.body.appendChild(dl);
